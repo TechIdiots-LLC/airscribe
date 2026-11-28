@@ -176,7 +176,7 @@ table.slots td.heard { font-variant-numeric: tabular-nums; cursor: help; }
   border: 1px solid var(--accent); border-radius: 6px; }
 .focus span { flex: 1; overflow-wrap: anywhere; }
 .map-list li { padding: 6px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
-.map-list li button:not(.link):first-of-type { margin-left: auto; }
+.map-list li button:not(.link):first-of-type, .map-list li button.remove { margin-left: auto; }
 .map-list button.active { border-color: var(--accent); color: var(--accent); }
 /* Find: the places a channel might be, numbered alike in the list and on the map */
 .find { margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; }

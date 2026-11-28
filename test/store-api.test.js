@@ -229,6 +229,10 @@ test('channels on the map: admins place and remove them, anyone sees them', { sk
     assert.equal((await call('DELETE', place, 'admin')).status, 204);
     assert.equal((await call('DELETE', place, 'admin')).status, 404);
     assert.equal(store.channelsSeen()[0].lat, null);
+    await call('PUT', place, 'admin', { lat: 42.36, lon: -71.85 });
+    assert.equal((await call('DELETE', '/channels/places', 'viewer')).status, 403);
+    assert.deepEqual(await (await call('DELETE', '/channels/places', 'admin')).json(), { removed: 1 }, 'every place, at once');
+    assert.equal(store.channelsSeen()[0].lat, null);
     const map = await (await call('GET', '/map', 'viewer')).json();
     assert.equal(map.styles[0].url, 'https://tiles.wifidb.net/styles/WDB_COLOR_RELIEF/style.json');
   } finally {

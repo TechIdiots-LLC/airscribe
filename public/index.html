@@ -205,9 +205,10 @@
     </div>
     <div id="map-tab-ch" class="map-tab" hidden>
       <div class="row wrap">
-        <label class="toggle"><input type="checkbox" id="map-ch-show" checked> Show channels on the map</label>
+        <button id="map-ch-show-all" title="Show every channel placed, in this browser">Show all</button>
+        <button id="map-ch-hide-all" title="Keep every channel placed off the map, in this browser">Hide all</button>
         <span class="spacer"></span>
-        <button id="map-ch-all" class="link" hidden>Show every one</button>
+        <button id="map-ch-remove-all" hidden title="Take every channel off the map, for everyone; they go back to Not placed yet">Remove all</button>
       </div>
       <div id="map-find" class="find" hidden></div>
       <p class="meta">A channel lights up while one of the radios is receiving on it, and pulses when its transmission

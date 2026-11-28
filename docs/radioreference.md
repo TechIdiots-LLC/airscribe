@@ -104,6 +104,15 @@ the map, and those Uniden's database is sure of are ticked. Check the others:
 together. RadioReference is asked only about the channels Uniden's database
 isn't sure of.
 
+## Showing and removing channels on the map
+
+In the Map's Channels tab, each channel under **On the map** has a box that
+shows it or keeps it off the map in this browser (and the account signed in);
+**Show all** and **Hide all** set every box at once. A channel hidden is still
+placed. **Remove**, beside a channel, takes its place away for everyone, and
+**Remove all** takes every channel's: they go back to **Not placed yet**, to be
+placed or found again. Both are an admin's, and ask first.
+
 ## Stations near me: writing listings to a radio
 
 A radio's **Channels** dialog (docs/channels.md) has **Stations near me**

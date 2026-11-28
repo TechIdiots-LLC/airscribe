@@ -632,6 +632,9 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     if (!store.clearChannelPlace(String(req.params.name))) return res.status(404).json({ error: 'not on the map' });
     res.status(204).end();
   });
+  api.delete('/channels/places', auth.requireRole('admin'), (req, res) => {
+    res.json({ removed: store.clearChannelPlaces() });
+  });
 
   // A radio's controls: admins only, as everything that changes a radio is.
   // Checked here as well as on the radio's side, so a bad value is a clear

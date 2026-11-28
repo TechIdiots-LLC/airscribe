@@ -807,6 +807,11 @@ export class Store {
     return this.db.prepare('DELETE FROM channel_places WHERE name = ?').run(name).changes > 0;
   }
 
+  /** @returns {number} How many places were removed: every channel's. */
+  clearChannelPlaces() {
+    return Number(this.db.prepare('DELETE FROM channel_places').run().changes);
+  }
+
   /**
    * Put a channel on the map unless it's there already: for channels written
    * from a listing, whose place an admin may have set more exactly by hand.
