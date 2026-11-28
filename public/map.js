@@ -9,6 +9,7 @@
 import { showView } from './views.js';
 import { keep } from './prefs.js';
 import { Overlay } from './overlay.js';
+import { addControls } from './mapcontrols.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -96,7 +97,7 @@ async function open() {
     // (dark && …) would be false in a light browser, which ?? doesn't pass over: no style at all
     const style = styles.find((s) => s.url === chosen) ?? (dark ? styles.find((s) => s.dark) : undefined) ?? styles[0];
     $('map-style').replaceChildren(...styles.map((s) => el('option', { value: s.url, selected: s === style }, s.name)));
-    map = new maplibregl.Map({ container: 'map-canvas', style: style.url, attributionControl: false });
+    map = new maplibregl.Map({ container: 'map-canvas', style: style.url, attributionControl: false, maxPitch: 85 });
     overlay = new Overlay(map, {
       canDrag: () => role === 'admin' && !placing,
       onDrop: (name, ll) => moveChannel(name, ll),
@@ -109,7 +110,14 @@ async function open() {
     });
     // A base map chosen again starts without them: drawn again once it's in
     map.on('style.load', () => { regroup(); drawRadios(); drawStations(); });
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    addControls(map, maplibregl, { overlay, mine: [
+      { name: 'Channels', layer: 'channels' },
+      { name: 'Radios', layer: 'radios' },
+      { name: 'Stations', box: 'map-st-show' },
+      { name: 'Words on the map', box: 'map-words' },
+      { name: 'Roads (Findings)', box: 'map-roads', hidden: () => $('map-fd-tab').hidden },
+    ] });
     map.addControl(new maplibregl.ScaleControl(), 'bottom-left');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     map.on('click', onMapClick);

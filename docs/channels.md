@@ -272,6 +272,18 @@ for one source.
 - Choosing another base map drops what was added to the old one; the layers are added to the new one when it loads.
   Findings' roads go under them.
 
+Beside the zoom buttons (`public/mapcontrols.js`):
+
+- **Full screen**, and the compass, which shows the tilt and turns the map back north and flat.
+- **Terrain** (the mountains), on a base map with elevation: its `terrain_source`, or another `raster-dem`
+  source. It tilts the map to 60° when it's flat. A base map with none has no Terrain button.
+- **Layers** turns on and off AirScribe's channels, radios, stations, words and Findings' roads (the last three
+  the same as their boxes in the tabs), and the base map's own layers in groups: labels, hillshade, colour relief,
+  3D buildings, imagery, and each source drawn over the base map's own (WifiDB's access points, say).
+
+Terrain and the layers turned off follow the account (`airscribe.map.terrain`, `airscribe.map.layersHidden`), and
+hold when another base map is chosen.
+
 ## API
 
 All admin-only; a radio that isn't connected is a 502 with the radio link's

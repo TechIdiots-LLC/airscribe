@@ -8,6 +8,7 @@
 - Findings and the day so far write times on the 12-hour clock, "en route at 2:47 PM" rather than "at 14:47"
 - Morse code is read from each clip: a repeater's or club station's ID shows under the transcript in the feed, tagged Morse, and on the map. tools/morse.mjs looks for it in clips already saved
 - Map: channels, radios and stations are drawn by the map itself (GeoJSON layers) rather than as page elements moved on every frame, so panning and zooming stay smooth and an update changes only what changed
+- Map: Terrain (on base maps with elevation), Full screen, tilt on the compass, and a Layers button to turn channels, radios, stations, words, roads and the base map's labels, hillshade, 3D buildings and overlays on and off; remembered with your account
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
