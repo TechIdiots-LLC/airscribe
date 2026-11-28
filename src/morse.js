@@ -12,6 +12,8 @@ const RATE = 8000;
 const FRAME = 256;            // samples a frame, for finding the tone
 const MS = RATE / 1000;       // samples a millisecond
 const GLITCH_MS = 8;          // shorter than this, an on or off is noise
+const SIDE_HZ = 250;          // the hiss beside the tone, measured this far either side
+const SMOOTH_MS = [3, 6, 10, 15];  // the keying low-passes tried
 // Dot lengths tried: 60 WPM to 5 WPM
 const DOT_MS = [20, 240];
 
@@ -54,7 +56,7 @@ function share(x, from, hz, energy) {
   return (2 * power) / (FRAME * energy);
 }
 
-/** The tone keyed in the audio: the frequency most frames have most of their sound at. */
+/** The tone keyed in the audio: the sharpest peak in the clip's spectrum, averaged over its frames. */
 function findTone(x) {
   const frames = [];
   for (let f = 0; f + FRAME <= x.length; f += FRAME) {
@@ -63,54 +65,63 @@ function findTone(x) {
     if (e > 1e-6 * FRAME) frames.push({ f, e });
   }
   if (frames.length < 4) return null;
-  const score = (hz) => frames.reduce((s, { f, e }) => s + Math.min(1, share(x, f, hz, e)), 0);
+  const level = new Map();
+  const at = (hz) => {
+    if (!level.has(hz)) level.set(hz, frames.reduce((s, { f, e }) => s + share(x, f, hz, e), 0) / frames.length);
+    return level.get(hz);
+  };
+  // Hiss rises and falls slowly across the spectrum (and drops at the radio's 300 Hz cut-off); a tone is narrow
+  const peak = (hz) => at(hz) - Math.max(at(hz - 40), at(hz + 40));
   let best = { hz: 0, s: 0 };
-  for (let hz = 300; hz <= 1500; hz += 20) {
-    const s = score(hz);
+  for (let hz = 300; hz <= 1500; hz += 10) {
+    const s = peak(hz);
     if (s > best.s) best = { hz, s };
   }
-  for (let hz = best.hz - 10; hz <= best.hz + 10; hz += 2) {
-    const s = score(hz);
+  for (let hz = best.hz - 4; hz <= best.hz + 4; hz += 2) {
+    const s = peak(hz);
     if (s > best.s) best = { hz, s };
   }
-  return best.hz ? best.hz : null;
+  return best.s > 0.02 && at(best.hz) > 2 * Math.max(at(best.hz - 40), at(best.hz + 40)) ? best.hz : null;
 }
 
-/** Each millisecond on or off: the tone loud, and most of what's heard. */
-function keying(x, hz) {
-  const w = (2 * Math.PI * hz) / RATE;
-  const a = 1 - Math.exp(-1 / (0.003 * RATE));   // a 3 ms low-pass
-  let i = 0;
-  let q = 0;
-  let p = 1e-9;
+
+/** Each millisecond on or off: the tone loud, and well above the sound either side of it. */
+function keying(x, hz, ms) {
+  const a = 1 - Math.exp(-1 / (ms / 1000 * RATE));
+  const mix = [hz, hz - SIDE_HZ, hz + SIDE_HZ].map((f) => ({ w: (2 * Math.PI * f) / RATE, i: 0, q: 0 }));
   const amp = [];
-  const pure = [];
+  const side = [];
   for (let n = 0; n < x.length; n++) {
-    i += a * (x[n] * Math.cos(w * n) - i);
-    q += a * (x[n] * Math.sin(w * n) - q);
-    p += a * (x[n] * x[n] - p);
+    for (const m of mix) {
+      m.i += a * (x[n] * Math.cos(m.w * n) - m.i);
+      m.q += a * (x[n] * Math.sin(m.w * n) - m.q);
+    }
     if (n % MS === MS - 1) {
-      amp.push(Math.sqrt(i * i + q * q));
-      pure.push((2 * (i * i + q * q)) / p);
+      const [t, l, r] = mix.map((m) => Math.hypot(m.i, m.q));
+      amp.push(t);
+      side.push((l + r) / 2);
     }
   }
   const loud = [...amp].sort((u, v) => u - v)[Math.floor(amp.length * 0.95)] ?? 0;
-  return amp.map((v, k) => v > loud * 0.3 && pure[k] > 0.4);
+  return amp.map((v, k) => v > loud * 0.3 && v > side[k] * 2.5);
 }
 
-/** Runs of on and off, in ms, with glitches shorter than GLITCH_MS folded into what's around them. */
-function runs(on) {
+
+/** Runs of on and off, in ms, with any shorter than `glitch` folded into what's around them. */
+function runs(on, glitch) {
   const out = [];
   for (const v of on) {
     const last = out.at(-1);
     if (last && last.on === v) last.ms++;
     else out.push({ on: v, ms: 1 });
   }
-  for (let k = 1; k < out.length - 1; k++) {
-    if (out[k].ms >= GLITCH_MS) continue;
+  // The shortest first: a dot broken by a dropout ("+20 -10 +22") is mended, not dropped
+  for (;;) {
+    let k = -1;
+    for (let j = 1; j < out.length - 1; j++) if (out[j].ms < glitch && (k < 0 || out[j].ms < out[k].ms)) k = j;
+    if (k < 0) break;
     out[k - 1].ms += out[k].ms + out[k + 1].ms;
     out.splice(k, 2);
-    k--;
   }
   while (out.length && !out[0].on) out.shift();
   while (out.length && !out.at(-1).on) out.pop();
@@ -136,23 +147,9 @@ function dotLength(rs) {
   return best;
 }
 
-/**
- * The Morse code in a clip, if it has any.
- * @param {Buffer} pcm - 16-bit little-endian mono samples.
- * @param {number} rate - Samples per second.
- * @returns {{text: string, wpm: number, hz: number}|null} What it spelled, how fast and the tone's pitch; null
- *   when there's no keyed tone or what it spells doesn't read as Morse.
- */
-export function decodeMorse(pcm, rate) {
-  const x = resample(pcm, rate);
-  const hz = findTone(x);
-  if (!hz) return null;
-  const rs = runs(keying(x, hz));
+/** The runs read as letters, or null when they don't read as Morse. */
+function spell(rs, dot) {
   const marks = rs.filter((r) => r.on).length;
-  if (marks < 6) return null;
-  const { dot, cost } = dotLength(rs);
-  // Speech or noise that got past keying() is ragged: its runs fit no dot length well
-  if (cost > 0.3) return null;
   let text = '';
   let letter = '';
   let unknown = 0;
@@ -174,10 +171,44 @@ export function decodeMorse(pcm, rate) {
   end();
   text = text.trim().replace(/\s+/g, ' ');
   const letters = [...text.replace(/\s/g, '')];
-  if (letters.length < 3 || unknown > letters.length * 0.2) return null;
+  if (letters.length < 2 || unknown > letters.length * 0.2) return null;
   // Beeps (a courtesy tone, a pager) are all one length, and one letter over and over: Morse mixes them
   if (dots < marks * 0.15 || dots > marks * 0.85) return null;
   const most = Math.max(...Object.values(Object.groupBy(letters, (c) => c)).map((v) => v.length));
-  if (new Set(letters).size < 3 || most > letters.length * 0.5) return null;
-  return { text, wpm: Math.round(1200 / dot), hz };
+  if (new Set(letters).size < 2 || most > letters.length * 0.5) return null;
+  // Noise read as Morse is mostly one-letter words of E and T, the shortest marks; an ID isn't
+  const words = text.split(' ').length;
+  if ((words > 1 && letters.length / words < 2.5) || letters.filter((c) => c === 'E' || c === 'T').length > letters.length * 0.4) return null;
+  return text;
+}
+
+/**
+ * The Morse code in a clip, if it has any.
+ * @param {Buffer} pcm - 16-bit little-endian mono samples.
+ * @param {number} rate - Samples per second.
+ * @returns {{text: string, wpm: number, hz: number}|null} What it spelled, how fast and the tone's pitch; null
+ *   when there's no keyed tone or what it spells doesn't read as Morse.
+ */
+export function decodeMorse(pcm, rate) {
+  const x = resample(pcm, rate);
+  const hz = findTone(x);
+  if (!hz) return null;
+  let best = null;
+  // Smoothed more, the keying reads through more hiss but blurs fast code: each is tried, the best fit kept
+  for (const ms of SMOOTH_MS) {
+    const on = keying(x, hz, ms);
+    let rs = runs(on, GLITCH_MS);
+    if (rs.filter((r) => r.on).length < 4) continue;
+    let { dot } = dotLength(rs);
+    // Then a glitch is anything well short of a dot
+    rs = runs(on, Math.max(GLITCH_MS, dot * 0.5));
+    if (rs.filter((r) => r.on).length < 4) continue;
+    const fit = dotLength(rs);
+    dot = fit.dot;
+    // Speech or noise that got past keying() is ragged: its runs fit no dot length well
+    if (fit.cost > 0.3 || (best && fit.cost >= best.cost)) continue;
+    const text = spell(rs, dot);
+    if (text) best = { text, wpm: Math.round(1200 / dot), hz, cost: fit.cost };
+  }
+  return best && { text: best.text, wpm: best.wpm, hz: best.hz };
 }

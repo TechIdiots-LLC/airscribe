@@ -382,12 +382,22 @@ its speed and pitch), and on the map in place of "no speech". It's kept in the t
 
 How it's read:
 
-- The tone is the frequency between 300 and 1500 Hz that most of the clip's sound is at. A millisecond is on while
-  the tone is loud and most of what's heard: speech and hiss spread over many frequencies.
+- The tone is the sharpest peak between 300 and 1500 Hz in the clip's spectrum, averaged over the whole clip. Hiss
+  rises and falls slowly across the spectrum, and is strongest just above the radio's 300 Hz cut-off; a tone is a
+  spike.
+- A millisecond is on while the tone is loud and 2.5 times stronger than the sound 250 Hz either side of it: speech
+  and hiss spread over many frequencies. It's read with four smoothings (3 to 15 ms), and the one whose timing fits
+  best is kept: more smoothing reads through more static, less keeps fast code apart.
+- An on or off shorter than half a dot is a glitch, folded into what's around it, the shortest first: a dot broken
+  by a dropout is mended rather than lost.
 - The dot length is the one the on and off times fit best: a dash is 3 dots, a gap between letters 3, between
   words 7. It covers 5 to 60 WPM, and the sender's own speed wobble.
-- Nothing is reported for timing that fits no dot length (speech), fewer than 3 letters, more than 1 in 5 letters
-  that aren't Morse (shown as `*`), all dots or all dashes, or one letter over and over (a courtesy beep, a pager).
+- Nothing is reported for timing that fits no dot length (speech), fewer than 2 letters, more than 1 in 5 letters
+  that aren't Morse (shown as `*`), all dots or all dashes, one letter over and over (a courtesy beep, a pager),
+  or what reads like noise: mostly one-letter words, or E and T (the shortest marks) for more than 2 in 5 letters.
+
+It reads through static up to about twice as loud as the tone. Louder than that, a letter can come out wrong
+(W1ABC as W1ADC), and three times as loud nothing is reported.
 
 To try it on clips already saved:
 

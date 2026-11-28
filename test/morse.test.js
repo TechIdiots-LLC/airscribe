@@ -108,3 +108,23 @@ test('a clip with Morse in it keeps what it spelled', { skip: !sqlite }, async (
   assert.equal(hiss.details, null, 'hiss has none');
   assert.deepEqual(store.transmissions({ q: 'w1abc' }).map((t) => t.id), [id.id], 'found by searching for the callsign');
 });
+
+test('a short ID, and one under hiss louder than it, strongest low down as a radio passes it', () => {
+  assert.equal(decodeMorse(pcm(keyed('NR', { lead: 0.05 })), RATE)?.text, 'NR', 'two letters, the clip cut close');
+  // Hiss low-passed, then cut below 300 Hz: most of its power just above the cut-off, as loud as the tone
+  const rnd = noise(11);
+  let lo = 0;
+  let hp = 0;
+  let prev = 0;
+  const hiss = () => {
+    lo += 0.12 * (rnd() - lo);
+    hp = 0.94 * (hp + lo - prev);
+    prev = lo;
+    return hp;
+  };
+  const xs = keyed('W1ABC', { hz: 1060, hiss: 0, wpm: 23, lead: 1.5 }).map((v) => v * 0.35 + hiss());
+  const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+  const quiet = Array.from({ length: RATE }, hiss);
+  assert.ok(rms(quiet) > 0.08, `hiss at ${rms(quiet).toFixed(2)}, about the tone's level`);
+  assert.equal(decodeMorse(pcm(xs), RATE)?.text, 'W1ABC');
+});
