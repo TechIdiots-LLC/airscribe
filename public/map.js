@@ -8,6 +8,7 @@
 // only when the view is first opened.
 import { showView } from './views.js';
 import { keep } from './prefs.js';
+import { Overlay } from './overlay.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -56,9 +57,9 @@ let placing = null;       // the channel the next click on the map places
 let lookupReady = false;  // Uniden's database or RadioReference is set up in Admin, so Find can work
 let finding = null;       // the channel Find is looking up, with its numbered places
 let popup = null;         // the one popup open, so another replaces it
-const markers = new Map(); // channel name -> {marker, element, channel}
+let overlay = null;        // what's drawn over the base map (overlay.js)
 const liveBy = new Map();  // radio mac -> the channel it is receiving on now
-const radioMarkers = new Map(); // radio mac -> marker, where its GPS puts it
+const radioAt = new Map(); // radio mac -> {lon, lat}, where its GPS puts it
 const radioNames = new Map();   // radio mac -> the name it was given
 const pulsed = new Set();  // transmissions already pulsed for, so each pulses once
 
@@ -96,6 +97,18 @@ async function open() {
     const style = styles.find((s) => s.url === chosen) ?? (dark ? styles.find((s) => s.dark) : undefined) ?? styles[0];
     $('map-style').replaceChildren(...styles.map((s) => el('option', { value: s.url, selected: s === style }, s.name)));
     map = new maplibregl.Map({ container: 'map-canvas', style: style.url, attributionControl: false });
+    overlay = new Overlay(map, {
+      canDrag: () => role === 'admin' && !placing,
+      onDrop: (name, ll) => moveChannel(name, ll),
+      onClick: (kind, p) => {
+        if (placing) return;
+        if (kind === 'channel') { const c = channels.find((x) => x.name === p.name); if (c) showPopup(c); }
+        else if (kind === 'group') { const g = groups.find((x) => x.key === p.key); if (g) openGroup(g); }
+        else if (kind === 'station') { const st = stationList.find((x) => x.who === p.who); if (st) stationPopup(st); }
+      },
+    });
+    // A base map chosen again starts without them: drawn again once it's in
+    map.on('style.load', () => { regroup(); drawRadios(); drawStations(); });
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
     map.addControl(new maplibregl.ScaleControl(), 'bottom-left');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
@@ -131,7 +144,7 @@ let stationsLoaded = false;
 $('map-style').onchange = () => {
   const url = $('map-style').value;
   remember(STYLE_KEY, url);
-  map?.setStyle(url);   // the channel markers are separate from the style, so they stay
+  map?.setStyle(url);   // overlay.js adds its layers to the new one
 };
 
 /**
@@ -145,19 +158,12 @@ async function loadChannels(fit) {
     remember(CH_SHOW_KEY, '1');
     setHidden(placed.map((c) => c.name));
   }
-  for (const [name, m] of markers) {
-    if (!placed.some((c) => c.name === name)) {
-      m.marker.remove();
-      markers.delete(name);
-    }
-  }
-  for (const c of placed) placeMarker(c);
   if (fit && placed.length) {
     const b = new maplibregl.LngLatBounds();
     for (const c of placed) b.extend([c.lon, c.lat]);
     map.fitBounds(b, { padding: 80, maxZoom: 11, duration: 0 });
   }
-  // Before anything is awaited, so markers that cover each other are never drawn so
+  // Before anything is awaited, so channels that cover each other are never drawn so
   regroup();
   renderSide(placed);
   // The radios themselves, where their GPS puts them
@@ -171,37 +177,15 @@ async function loadChannels(fit) {
   for (const t of listed.values()) placeListRow(t);
 }
 
-/** Draw a channel's marker, or move it. */
-function placeMarker(c) {
-  const have = markers.get(c.name);
-  if (have) {
-    have.marker.setLngLat([c.lon, c.lat]);
-    have.channel = c;
-    return;
+/** A channel an admin dragged somewhere else on the map: put there. */
+async function moveChannel(name, { lng, lat }) {
+  try {
+    await api(`/channels/${encodeURIComponent(name)}/place`, { method: 'PUT', body: { lat, lon: lng } });
+  } catch (e) {
+    alert(e.message);
   }
-  const element = el('div', { className: 'ch-marker', title: c.name },
-    el('span', { className: 'ring' }), el('span', { className: 'dot' }), el('span', { className: 'label' }, c.name),
-    el('span', { className: 'bubble' }));
-  const marker = new maplibregl.Marker({ element, draggable: role === 'admin', anchor: 'center' })
-    .setLngLat([c.lon, c.lat])
-    .addTo(map);
-  // Moving one is an admin's: dropped where they leave it
-  marker.on('dragend', async () => {
-    const { lng, lat } = marker.getLngLat();
-    try {
-      await api(`/channels/${encodeURIComponent(c.name)}/place`, { method: 'PUT', body: { lat, lon: lng } });
-    } catch (e) {
-      alert(e.message);
-    }
-    // Where it is now decides what it covers
-    await loadChannels(false);
-  });
-  element.addEventListener('click', (e) => {
-    e.stopPropagation();
-    showPopup(markers.get(c.name).channel);
-  });
-  markers.set(c.name, { marker, element, channel: c });
-  decorate(c.name);
+  // Where it is now decides what it covers
+  await loadChannels(false);
 }
 
 /**
@@ -211,16 +195,13 @@ function placeMarker(c) {
  * @returns {void}
  */
 function placeRadio(mac, pos) {
-  if (!map || !Number.isFinite(pos?.lat) || !Number.isFinite(pos?.lon)) return;
-  const have = radioMarkers.get(mac);
-  if (have) {
-    have.setLngLat([pos.lon, pos.lat]);
-    return;
-  }
-  const name = radioNames.get(mac) ?? mac;
-  const element = el('div', { className: 'radio-marker', title: `${name}: from its GPS` },
-    el('span', { className: 'square' }), el('span', { className: 'label' }, name));
-  radioMarkers.set(mac, new maplibregl.Marker({ element, anchor: 'center' }).setLngLat([pos.lon, pos.lat]).addTo(map));
+  if (!Number.isFinite(pos?.lat) || !Number.isFinite(pos?.lon)) return;
+  radioAt.set(mac, { lon: pos.lon, lat: pos.lat });
+  drawRadios();
+}
+
+function drawRadios() {
+  overlay?.radios([...radioAt].map(([mac, p]) => ({ mac, ...p, name: radioNames.get(mac) ?? mac })));
 }
 
 // ---- Channels that would cover each other ----------------------------------
@@ -228,8 +209,8 @@ function placeRadio(mac, pos) {
 // EMS) are one blot when zoomed out. They are drawn as one marker with a count
 // and each name, a name lighting up while its channel is on the air. Clicking
 // it zooms in until they part, or lists them when they're too close to.
-// Worked out here rather than by MapLibre's clustering, which needs the
-// channels as a map layer: the markers are elements, for the glow and pulse.
+// Worked out here rather than by MapLibre's clustering, which can't part them
+// by their labels or name each one.
 
 /** A group names this many channels, or one fewer and "+N more". */
 const GROUP_NAMES = 4;
@@ -237,7 +218,7 @@ const GROUP_NAMES = 4;
 const LABEL_MAX = 110;
 /** The furthest a group's click zooms in to part its channels. */
 const SPLIT_ZOOM = 19;
-let groups = [];               // the markers standing for several channels now
+let groups = [];               // {key, members}: those drawn as one now
 const groupOf = new Map();     // channel name -> its group, while it is in one
 
 // Where a place falls on the Web Mercator square, 0 to 1 on each side; at
@@ -310,58 +291,51 @@ const middle = (members) => [
 /** @returns {void} Draw each channel alone, or with those it would cover, at the zoom showing now. */
 function regroup() {
   if (!map) return;
-  const before = new Map(groups.map((g) => [g.key, g]));
   groupOf.clear();
   groups = [];
   // A hidden channel neither shows nor groups with those that do
-  for (const m of markers.values()) if (!isShown(m.channel)) m.element.hidden = true;
   for (const members of cluster(channels.filter(isShown), map.getZoom())) {
-    if (members.length === 1) {
-      const m = markers.get(members[0].name);
-      if (m) m.element.hidden = false;
-      continue;
-    }
-    const key = members.map((c) => c.name).join('\n');
-    const g = before.get(key) ?? makeGroup(key, members);
-    before.delete(key);
-    g.members = members;
-    g.marker.setLngLat(middle(members));
+    if (members.length < 2) continue;
+    const g = { key: members.map((c) => c.name).join('\n'), members };
     groups.push(g);
-    for (const c of members) {
-      groupOf.set(c.name, g);
-      const m = markers.get(c.name);
-      if (m) m.element.hidden = true;
-    }
+    for (const c of members) groupOf.set(c.name, g);
   }
-  for (const g of before.values()) g.marker.remove();
-  for (const g of groups) drawGroup(g);
+  render();
   drawSaid();
 }
 
-/**
- * A marker for several channels: a count, and their names below one another.
- * @param {string} key - The channels' names, which identify it.
- * @param {object[]} members - The channels, in name order.
- * @returns {object} The group.
- */
-function makeGroup(key, members) {
-  const named = members.length > GROUP_NAMES ? members.slice(0, GROUP_NAMES - 1) : members;
-  const names = el('span', { className: 'names' }, ...named.map((c) => {
-    const nm = el('span', { className: 'nm' }, c.name);
-    nm.dataset.name = c.name;
-    return nm;
-  }));
-  if (named.length < members.length) names.append(el('span', { className: 'nm more' }, `+${members.length - named.length} more`));
-  const element = el('div', { className: 'ch-group', title: members.map((c) => c.name).join(', ') },
-    el('span', { className: 'ring' }), el('span', { className: 'badge' }, String(members.length)), names,
-    el('span', { className: 'bubble' }));
-  const g = { key, members, element, marker: null, named: named.length };
-  g.marker = new maplibregl.Marker({ element, anchor: 'center' }).setLngLat(middle(members)).addTo(map);
-  element.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openGroup(g);
-  });
-  return g;
+/** A name cut to fit beside its dot, unless it's on the air or pointed at. */
+function shortLabel(name, full) {
+  measure.font = '600 12px system-ui, sans-serif';
+  if (full || measure.measureText(name).width <= LABEL_MAX) return name;
+  let s = name;
+  while (s.length > 1 && measure.measureText(`${s}…`).width > LABEL_MAX) s = s.slice(0, -1);
+  return `${s.trimEnd()}…`;
+}
+
+/** @returns {void} The channels as they are now: alone or grouped, on the air, playing, pointed at. */
+function render() {
+  if (!overlay) return;
+  const live = new Set(liveBy.values());
+  const playing = playingTx?.channel_name;
+  const items = [];
+  for (const c of channels.filter(isShown)) {
+    if (groupOf.has(c.name)) continue;
+    const on = live.has(c.name);
+    items.push({ key: c.name, kind: 'channel', name: c.name, lon: c.lon, lat: c.lat,
+      label: shortLabel(c.name, on || hovered === c.name), live: on, playing: playing === c.name, hl: hovered === c.name });
+  }
+  for (const g of groups) {
+    const all = g.members.map((c) => c.name);
+    const named = all.length > GROUP_NAMES ? all.slice(0, GROUP_NAMES - 1) : all;
+    const rest = all.slice(named.length);
+    const names = named.map((n) => ({ name: n, live: live.has(n) }));
+    if (rest.length) names.push({ name: `+${rest.length} more`, live: rest.some((n) => live.has(n)) });
+    const [lon, lat] = middle(g.members);
+    items.push({ key: g.key, kind: 'group', lon, lat, count: all.length, names,
+      live: all.some((n) => live.has(n)), playing: all.includes(playing), hl: all.includes(hovered) });
+  }
+  overlay.channels(items);
 }
 
 /**
@@ -391,51 +365,21 @@ let hovered = null;  // the channel of the transmission the pointer is over
 /** @param {string} name - A channel. @returns {boolean} Whether a radio is receiving on it now. */
 const isLive = (name) => [...liveBy.values()].includes(name);
 
-/**
- * Bring a channel's marker, and the group it's in, up to date.
- * @param {string} name - The channel.
- * @returns {void}
- */
-function decorate(name) {
-  const m = markers.get(name);
-  if (m) {
-    m.element.classList.toggle('live', isLive(name));
-    m.element.classList.toggle('playing', playingTx?.channel_name === name);
-    m.element.classList.toggle('hl', hovered === name);
-  }
+/** @param {string} name - A channel. @returns {{key: string, lon: number, lat: number, group: boolean}|null} Where it's drawn now: alone, or in its group. */
+function hostOf(name) {
   const g = groupOf.get(name);
-  if (g) drawGroup(g);
-}
-
-/** @param {object} g - A group. @returns {void} Light it, and the names in it, for what its channels are doing. */
-function drawGroup(g) {
-  const live = new Set(liveBy.values());
-  const playing = playingTx?.channel_name;
-  const unnamed = g.members.slice(g.named).map((c) => c.name);
-  const any = (names, test) => names.some(test);
-  const all = g.members.map((c) => c.name);
-  g.element.classList.toggle('live', any(all, (n) => live.has(n)));
-  g.element.classList.toggle('playing', all.includes(playing));
-  g.element.classList.toggle('hl', all.includes(hovered));
-  for (const nm of g.element.querySelectorAll('.nm')) {
-    const names = nm.dataset.name ? [nm.dataset.name] : unnamed;
-    nm.classList.toggle('live', any(names, (n) => live.has(n)));
-    nm.classList.toggle('playing', names.includes(playing));
-    nm.classList.toggle('hl', names.includes(hovered));
+  if (g) {
+    const [lon, lat] = middle(g.members);
+    return { key: g.key, lon, lat, group: true };
   }
+  const c = channels.find((x) => x.name === name && isShown(x));
+  return c ? { key: c.name, lon: c.lon, lat: c.lat, group: false } : null;
 }
-
-/** @param {string} name - A channel. @returns {HTMLElement | undefined} The marker it's drawn by now: its own, or its group's. */
-const hostOf = (name) => groupOf.get(name)?.element ?? markers.get(name)?.element;
 
 /** @param {string} name - A channel whose transmission has just been saved. @returns {void} */
 function pulse(name) {
-  const host = hostOf(name);
-  if (!host) return;
-  // Restarted rather than stacked when two arrive close together
-  host.classList.remove('pulse');
-  void host.offsetWidth;
-  host.classList.add('pulse');
+  const h = hostOf(name);
+  if (h) overlay?.ripple(h.lon, h.lat);
 }
 
 /**
@@ -447,8 +391,7 @@ function pulse(name) {
 function highlight(name, on) {
   const was = hovered;
   hovered = on ? name : hovered === name ? null : hovered;
-  if (was && was !== hovered) decorate(was);
-  if (hovered) decorate(hovered);
+  if (was !== hovered) render();
 }
 
 // ---- The words, at the channel, for a few seconds --------------------------
@@ -469,25 +412,35 @@ function sayOnMap(name, text) {
   setTimeout(drawSaid, ms + 50);
 }
 
-/** @returns {void} Each marker with the latest words of its channels, and none once they're old. */
+const bubbles = new Map();  // where a channel is drawn -> the words shown there
+
+/** @returns {void} Each channel, or group, with the latest words said on it, and none once they're old. */
 function drawSaid() {
   const now = Date.now();
   for (const [name, s] of said) if (s.until <= now) said.delete(name);
-  const showing = new Map();  // marker element -> the words it carries
+  const showing = new Map();  // host key -> {host, name, text, at}
   if ($('map-words').checked) {
     for (const [name, s] of said) {
       const host = hostOf(name);
-      if (host && !(showing.get(host)?.at > s.at)) showing.set(host, { name, ...s });
+      if (host && !(showing.get(host.key)?.at > s.at)) showing.set(host.key, { host, name, ...s });
     }
   }
-  for (const host of document.querySelectorAll('#map-canvas .saying')) {
-    if (!showing.has(host)) host.classList.remove('saying');
+  for (const [key, b] of bubbles) {
+    if (showing.has(key)) continue;
+    b.remove();
+    bubbles.delete(key);
   }
-  for (const [host, s] of showing) {
+  if (!map) return;
+  for (const [key, s] of showing) {
+    let b = bubbles.get(key);
+    if (!b) {
+      b = new maplibregl.Marker({ element: el('div', { className: 'map-bubble' }), anchor: 'bottom', offset: [0, s.host.group ? -16 : -12] });
+      b.setLngLat([s.host.lon, s.host.lat]).addTo(map);
+      bubbles.set(key, b);
+    }
+    b.setLngLat([s.host.lon, s.host.lat]);
     // A group says whose words they are
-    host.querySelector('.bubble').replaceChildren(
-      host.classList.contains('ch-group') ? el('b', {}, `${s.name}: `) : '', s.text);
-    host.classList.add('saying');
+    b.getElement().replaceChildren(s.host.group ? el('b', {}, `${s.name}: `) : '', s.text);
   }
 }
 
@@ -1229,8 +1182,8 @@ function setPlaying(t) {
       b.textContent = on ? '■' : '▶';
       b.title = on ? 'Stop' : 'Play';
     }
-    if (x.channel_name) decorate(x.channel_name);
   }
+  render();
 }
 
 // Changing the clip pauses the last one on the way, after the new one has
@@ -1308,7 +1261,6 @@ document.addEventListener('airscribe:signed-in', (e) => {
 
 const ST_SHOW_KEY = 'airscribe.map.stations';
 const ST_HOURS_KEY = 'airscribe.map.stationHours';
-const stationMarkers = new Map();   // who -> {marker, element, station}
 let stationList = [];               // the latest packet with a place, per station, newest first
 let showingStation = null;          // a station to open once the map has its stations: {who, lat, lon}
 
@@ -1327,14 +1279,7 @@ const stationHours = () => Number($('map-st-hours').value) || 24;
 /** @returns {Promise<void>} The stations heard in the hours chosen, on the map and in the list. */
 async function loadStations() {
   stationList = await api(`/stations?hours=${stationHours()}`);
-  const keep = new Set(stationList.map((s) => s.who));
-  for (const [who, m] of stationMarkers) {
-    if (!keep.has(who) || !$('map-st-show').checked) {
-      m.marker.remove();
-      stationMarkers.delete(who);
-    }
-  }
-  if ($('map-st-show').checked) for (const s of stationList) placeStation(s);
+  drawStations();
   renderStations();
   if (showingStation) {
     const want = showingStation;
@@ -1343,24 +1288,11 @@ async function loadStations() {
   }
 }
 
-/** A station's marker: its symbol and its name. */
-function placeStation(s) {
-  if (!map || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return;
-  const have = stationMarkers.get(s.who);
-  if (have) {
-    have.marker.setLngLat([s.lon, s.lat]);
-    have.station = s;
-    have.element.querySelector('.icon').textContent = s.symbol?.icon ?? '📍';
-    return;
-  }
-  const element = el('div', { className: `st-marker${isMine(s) ? ' mine' : ''}`, title: `${s.who}: ${s.symbol?.name ?? 'station'}` },
-    el('span', { className: 'icon' }, s.symbol?.icon ?? '📍'), el('span', { className: 'label' }, s.who));
-  element.addEventListener('click', (e) => {
-    e.stopPropagation();
-    stationPopup(stationMarkers.get(s.who)?.station ?? s);
-  });
-  const marker = new maplibregl.Marker({ element, anchor: 'center' }).setLngLat([s.lon, s.lat]).addTo(map);
-  stationMarkers.set(s.who, { marker, element, station: s });
+/** The stations on the map: each with its symbol and its name, yours ringed. */
+function drawStations() {
+  overlay?.stations(stationList.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon))
+    .map((s) => ({ who: s.who, lon: s.lon, lat: s.lat, icon: s.symbol?.icon ?? '📍', mine: isMine(s) })));
+  overlay?.show('stations', $('map-st-show').checked);
 }
 
 /** What a station last said, and how it was heard. */
@@ -1396,7 +1328,7 @@ function stationPopup(s) {
 function goToStation(s) {
   if (!map || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return;
   map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 12) });
-  stationPopup(stationMarkers.get(s.who)?.station ?? s);
+  stationPopup(stationList.find((x) => x.who === s.who) ?? s);
 }
 
 function renderStations() {
@@ -1417,11 +1349,8 @@ function onStation(p) {
   stationList = [s, ...stationList.filter((x) => x.who !== p.who)];
   renderStations();
   if (!map || !$('map-st-show').checked) return;
-  placeStation(s);
-  const element = stationMarkers.get(s.who)?.element;
-  element?.classList.remove('flash');
-  void element?.offsetWidth;   // start the animation again
-  element?.classList.add('flash');
+  drawStations();
+  overlay?.ripple(s.lon, s.lat, overlay.colors.warn);
 }
 
 $('map-st-show').onchange = () => {
@@ -1441,7 +1370,7 @@ function isMine(s) {
   return Boolean(myCall) && (baseCall(s.source) === myCall || baseCall(s.who) === myCall);
 }
 function markMine() {
-  for (const { element, station } of stationMarkers.values()) element.classList.toggle('mine', isMine(station));
+  drawStations();
 }
 document.addEventListener('airscribe:signed-in', (e) => {
   myCall = e.detail?.user?.radio?.callsign ?? '';
@@ -1468,8 +1397,7 @@ document.addEventListener('airscribe:activity', (e) => {
   if (a.rx && a.channelName) liveBy.set(a.mac, a.channelName);
   else liveBy.delete(a.mac);
   const now = liveBy.get(a.mac);
-  if (before && before !== now) decorate(before);
-  if (now) decorate(now);
+  if (before !== now) render();
   if (a.position) placeRadio(a.mac, a.position);
 });
 

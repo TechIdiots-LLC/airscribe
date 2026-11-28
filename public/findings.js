@@ -608,20 +608,22 @@ function addLayers() {
   const m = mapCtx?.map;
   if (!m || m.getSource(SRC)) return;
   m.addSource(SRC, { type: 'geojson', data: withAges(mentioned?.features) });
+  // Under the channels and stations (overlay.js), when they're there first
+  const add = (layer) => m.addLayer(layer, m.getLayer('as-ripple') ? 'as-ripple' : undefined);
   const road = ['==', ['get', 'kind'], 'road'];
   // Wider the more it's been mentioned; the zoom has to be the outermost part of the expression
   const sized = (k) => ['interpolate', ['linear'], ['zoom'],
     10, ['*', k, ['+', 3, ['min', 3, ['get', 'count']]]], 17, ['*', k, ['+', 7, ['min', 5, ['get', 'count']]]]];
   const width = sized(1);
-  m.addLayer({ id: 'fd-roads-glow', type: 'line', source: SRC, filter: road,
+  add({ id: 'fd-roads-glow', type: 'line', source: SRC, filter: road,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': RECENT, 'line-opacity': ['*', 0.3, FADE], 'line-blur': 4, 'line-width': sized(2.5) } });
-  m.addLayer({ id: 'fd-roads-line', type: 'line', source: SRC, filter: ['all', road, ['!=', ['get', 'level'], 'fuzzy']],
+  add({ id: 'fd-roads-line', type: 'line', source: SRC, filter: ['all', road, ['!=', ['get', 'level'], 'fuzzy']],
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': RECENT, 'line-opacity': FADE, 'line-width': width } });
-  m.addLayer({ id: 'fd-roads-maybe', type: 'line', source: SRC, filter: ['all', road, ['==', ['get', 'level'], 'fuzzy']],
+  add({ id: 'fd-roads-maybe', type: 'line', source: SRC, filter: ['all', road, ['==', ['get', 'level'], 'fuzzy']],
     layout: { 'line-join': 'round' }, paint: { 'line-color': RECENT, 'line-opacity': FADE, 'line-width': width, 'line-dasharray': [1.5, 1.2] } });
   // Corners, houses and named places: a house's dot smaller, a place's ringed dark
-  m.addLayer({ id: 'fd-roads-corner', type: 'circle', source: SRC, filter: ['in', ['get', 'kind'], ['literal', ['corner', 'address', 'place']]],
+  add({ id: 'fd-roads-corner', type: 'circle', source: SRC, filter: ['in', ['get', 'kind'], ['literal', ['corner', 'address', 'place']]],
     paint: { 'circle-radius': ['match', ['get', 'kind'], 'address', 5, 7], 'circle-color': RECENT, 'circle-opacity': FADE,
       'circle-stroke-color': ['match', ['get', 'kind'], 'place', '#222', '#fff'], 'circle-stroke-width': 2,
       'circle-stroke-opacity': FADE } });

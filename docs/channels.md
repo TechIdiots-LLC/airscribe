@@ -254,6 +254,24 @@ READ_RF_CH (13) returns, and WRITE_RF_CH (14) takes, the same 25 bytes
 A slot with no name and no frequency is empty. The radio answers a write with a
 status byte and the slot.
 
+## The map
+
+The Map view draws each placed channel, the radios with a GPS fix and the packet stations as MapLibre layers over
+the base map (`public/overlay.js`), from GeoJSON sources. The map draws them with its tiles, so panning and zooming
+move nothing by hand, and a change (a channel on the air, a new station, a regrouping at another zoom) is new data
+for one source.
+
+- Channels that would cover each other at the zoom shown (their dots, or a name and the next dot) are one dot with
+  a count and up to four names (`map.js` works out which, by the names' widths). Clicking it zooms in until they
+  part, or lists them where they can't.
+- A channel on the air is orange and its glow breathes; a transmission saved sends a ring out from it, and its words
+  show above it for a few seconds (**Words on the map**). A station heard sends an orange ring.
+- An admin moves a channel by dragging its dot.
+- Names use a font the base map's own labels use, from its glyph server. A base map with no `glyphs` gets the
+  dots without names.
+- Choosing another base map drops what was added to the old one; the layers are added to the new one when it loads.
+  Findings' roads go under them.
+
 ## API
 
 All admin-only; a radio that isn't connected is a 502 with the radio link's

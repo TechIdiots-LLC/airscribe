@@ -203,54 +203,12 @@ table.slots td.heard { font-variant-numeric: tabular-nums; cursor: help; }
   #mapview .map-wrap { height: 60vh; }
   #map-side, .map-tx { height: auto; min-height: 0; overflow-y: visible; }
 }
-/* A channel on the map: lit while a radio receives on it, and a ripple when a
-   transmission is saved. White label with a dark halo reads on light and dark maps. */
-.ch-marker { position: relative; width: 14px; height: 14px; cursor: pointer; }
-.ch-marker .dot { position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
-  border: 2px solid #fff; box-shadow: 0 0 3px rgba(0, 0, 0, .7); }
-.ch-marker .label { position: absolute; left: 18px; top: -3px; white-space: nowrap; font: 600 12px system-ui, sans-serif;
-  color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; pointer-events: none;
-  max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
-/* A long name in full while it's pointed at or on the air (map.js LABEL_MAX is the width grouping allows for) */
-.ch-marker:hover .label, .ch-marker.live .label, .ch-marker.hl .label { max-width: none; z-index: 3; }
-.ch-marker .ring { position: absolute; inset: -2px; border-radius: 50%; border: 3px solid var(--accent); opacity: 0; }
-.ch-marker.pulse .ring { animation: ripple 2.4s ease-out 1; }
-.ch-marker.live .dot { background: var(--warn); box-shadow: 0 0 12px 4px var(--warn); animation: onair 0.9s ease-in-out infinite alternate; }
-@keyframes ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(10); opacity: 0; } }
-@keyframes onair { from { transform: scale(1); } to { transform: scale(1.35); } }
-/* Several channels that would cover each other: a count, and the names below
-   one another, each lit while its channel is on the air */
-.ch-group { position: relative; width: 22px; height: 22px; cursor: pointer; }
-.ch-group .badge { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); color: #fff;
-  border: 2px solid #fff; box-shadow: 0 0 3px rgba(0, 0, 0, .7); font: 700 11px/18px system-ui, sans-serif; text-align: center; }
-.ch-group .names { position: absolute; left: 27px; top: -1px; display: flex; flex-direction: column; white-space: nowrap;
-  font: 600 12px/15px system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
-.ch-group .nm.more { font-weight: 500; font-style: italic; }
-.ch-group .nm.live { color: #ffc14d; }
-.ch-group .nm.playing::before { content: '▶ '; }
-.ch-group .nm.hl { text-decoration: underline; }
-.ch-group .ring { position: absolute; inset: -2px; border-radius: 50%; border: 3px solid var(--accent); opacity: 0; }
-.ch-group.pulse .ring { animation: ripple 2.4s ease-out 1; }
-.ch-group.live .badge { background: var(--warn); box-shadow: 0 0 12px 4px var(--warn); animation: onair 0.9s ease-in-out infinite alternate; }
-/* Its transmission is being played from the list, or pointed at there */
-.ch-marker.playing .dot, .ch-group.playing .badge { box-shadow: 0 0 0 3px #fff, 0 0 12px 4px var(--accent); }
-.ch-marker.hl .dot { transform: scale(1.5); }
-.ch-group.hl .badge { transform: scale(1.2); }
-/* What a channel said, above its marker for a few seconds */
-.ch-marker .bubble, .ch-group .bubble { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%;
-  transform: translateX(-50%); width: max-content; max-width: 220px; padding: 4px 8px; border-radius: 8px;
-  background: var(--card); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
-  font: 13px/1.35 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; pointer-events: none; }
-.saying .bubble { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
-  animation: say .3s ease-out; }
-@keyframes say { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translateX(-50%); } }
-/* Which is drawn over which: the markers over the words, so a channel beside
-   one speaking isn't hidden for as long as it speaks (the list has the words
-   too); what's pointed at or playing over everything; a popup over that */
-.ch-marker, .ch-group, .radio-marker { z-index: 2; }
-.ch-marker:hover { z-index: 3; }
-.ch-marker.saying, .ch-group.saying { z-index: 1; }
-.ch-marker.hl, .ch-group.hl, .ch-marker.playing, .ch-group.playing { z-index: 4; }
+/* What a channel said, above it on the map for a few seconds (the channels themselves are map layers, overlay.js) */
+.map-bubble { width: max-content; max-width: 220px; padding: 4px 8px; border-radius: 8px; background: var(--card);
+  color: var(--fg); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); font: 13px/1.35 system-ui, sans-serif;
+  white-space: normal; overflow-wrap: anywhere; pointer-events: none; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; animation: say .3s ease-out; }
+@keyframes say { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 #mapview .maplibregl-popup { z-index: 5; }
 .ch-group-list { max-height: 260px; overflow-y: auto; }
 .ch-group-list li { padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -280,28 +238,11 @@ table.slots td.heard { font-variant-numeric: tabular-nums; cursor: help; }
 .road-popup audio { width: 100%; height: 30px; margin-top: 4px; }
 #map-roads-wrap { display: inline-flex; align-items: center; gap: 6px; }
 #map-roads-wrap[hidden] { display: none; }
-/* A radio, where its own GPS puts it */
-.radio-marker { position: relative; width: 14px; height: 14px; }
-.radio-marker .square { position: absolute; inset: 0; border-radius: 3px; background: var(--ok); border: 2px solid #fff;
-  box-shadow: 0 0 3px rgba(0, 0, 0, .7); }
-.radio-marker .label { position: absolute; left: 18px; top: -3px; white-space: nowrap; font: 600 12px system-ui, sans-serif;
-  color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
-/* Stations the radios' modems placed: their symbol and name, a flash when heard */
-.st-marker { position: relative; width: 22px; height: 22px; cursor: pointer; }
-.st-marker .icon { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; line-height: 1;
-  border-radius: 50%; background: rgba(255, 255, 255, .85); box-shadow: 0 0 3px rgba(0, 0, 0, .7); }
-.st-marker .label { position: absolute; left: 25px; top: 3px; white-space: nowrap; font: 600 11px system-ui, sans-serif;
-  color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
-.st-marker.flash .icon { animation: st-flash 1.6s ease-out 1; }
-.st-marker.mine .icon { background: #fff; box-shadow: 0 0 0 3px var(--ok), 0 0 6px rgba(0, 0, 0, .7); }
-.st-marker.mine .label { color: #b9f6ca; }
 /* A radio's beacon, in its Controls */
 .aprs-box { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .aprs-box h3 { margin: 4px 0; color: var(--fg); }
 .aprs-box .channel-form .row { margin: 0; gap: 6px; }
 .ham-form label { display: inline-flex; align-items: center; gap: 6px; }
-@keyframes st-flash { 0% { box-shadow: 0 0 0 0 var(--warn); } 30% { box-shadow: 0 0 0 10px var(--warn); }
-  100% { box-shadow: 0 0 3px rgba(0, 0, 0, .7); } }
 .st-popup p { margin: 4px 0; }
 .st-popup .row { gap: 6px; margin: 0; }
 #map-st-list li .row { margin: 0; gap: 6px; width: 100%; }
