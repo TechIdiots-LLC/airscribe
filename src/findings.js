@@ -21,7 +21,7 @@ import { Digest } from './digest.js';
 import { Glossary } from './glossary.js';
 import { TYPES, addressRoads, words } from './roads.js';
 import { nameKey } from './uniden.js';
-import { timesIn, withoutTimes } from './times.js';
+import { timesIn, twelveHour, withoutTimes } from './times.js';
 
 const KEYS = {
   enabled: 'findings.enabled', api: 'findings.api', url: 'findings.url', model: 'findings.model',
@@ -145,7 +145,8 @@ Local terms, when listed after the transmission, say what a code or word means o
 them to understand it and to sum it up ("Code 4" might be "all is well"). Those marked "possibly" were worked out
 from earlier traffic and may be wrong: trust the transmission over them. A number is a code only where it's said
 as one, never a house, apartment or unit number.
-Dispatch logs the time on the 24-hour clock ("en route 1447" is en route at 2:47 PM, "back in quarters 0555").
+Dispatch logs the time on the 24-hour clock ("en route 1447" is en route at 2:47 PM, "back in quarters 0555"). Write
+a time on the 12-hour clock, with AM or PM: "at 2:47 PM", never "at 14:47" or "at 1447".
 Times listed after the transmission are numbers said that are the time it was said: never a road, route, address or
 unit. Speech recognition writes "en route" as "in route" and "on scene" as "on seen".
 Radio talk is short and plain. Keep to its words: don't fill in what a short transmission leaves out.
@@ -167,7 +168,7 @@ Examples (fields not shown are [] or ""):
    {"summary": "A unit asks to be put in the area."}
 6. New transmission: "Engine 3, I show you in route 1447."
    Times said in it: 1447 (2:47 PM)
-   {"summary": "Dispatch shows Engine 3 en route at 14:47.", "service": "fire", "units": ["Engine 3"]}`;
+   {"summary": "Dispatch shows Engine 3 en route at 2:47 PM.", "service": "fire", "units": ["Engine 3"]}`;
 
 // ---- Matching -------------------------------------------------------------
 
@@ -251,7 +252,7 @@ export function tidy(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
   const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const out = {
-    summary: str(o.summary), incident: str(o.incident, 80), service: serviceOf(o.service),
+    summary: twelveHour(str(o.summary)), incident: str(o.incident, 80), service: serviceOf(o.service),
     again: AGAIN_WHY.includes(o.again) ? o.again : '',
     terms: [...new Set((Array.isArray(o.terms) ? o.terms : []).map((v) => str(v, 40)).filter(Boolean))].slice(0, 5),
   };

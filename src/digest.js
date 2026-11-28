@@ -5,6 +5,8 @@
  * are Insights'; this is what happened. See docs/findings.md#the-day-so-far.
  */
 
+import { clockAt, twelveHour } from './times.js';
+
 const HOUR = 3_600_000;
 const CHUNK = 60;              // findings in one question
 const LOOK_BACK_H = 36;        // hours looked at for ones still to sum up
@@ -17,7 +19,7 @@ const HOUR_SYSTEM = `You sum up an hour of radio traffic (police, fire, EMS, pub
 model found in each transmission. Each line is one finding: its number, channel, time, and what was found, with a
 person's note on it when there is one (trust the note). Answer with JSON:
 - items: what happened this hour, each {"text": one plain, specific sentence (the units, the place, what happened
-  and how it ended, if said), "findings": [the numbers of the findings it comes from]}. One item for each call or
+  and how it ended, if said; a time with AM or PM, "at 2:47 PM"), "findings": [the numbers of the findings it comes from]}. One item for each call or
   conversation, however many transmissions it took. Leave out routine traffic (acknowledgments, radio checks, units
   clearing or going in and out of service) unless it's part of a call. For amateur radio, say what was talked about
   (equipment, antennas, bands, nets, events). Never add what the findings don't say. [] if nothing happened.`;
@@ -39,7 +41,7 @@ const HOUR_SCHEMA = {
 const DAY_SYSTEM = `You write the overview of a day of radio traffic so far, from what happened each hour. Each line
 is one thing that happened: its time, channel and a sentence. Answer with JSON:
 - overview: 3 to 6 plain sentences on the day's main events, the most serious first (fires, crashes, injuries,
-  searches, arrests), with their times and places; then, briefly, what else kept them busy, and what the hams talked
+  searches, arrests), with their times (with AM or PM) and places; then, briefly, what else kept them busy, and what the hams talked
   about if they were on the air. Only what's listed: never add or guess.`;
 const DAY_SCHEMA = { type: 'object', properties: { overview: { type: 'string' } }, required: ['overview'] };
 
@@ -78,7 +80,7 @@ export function distinct(items) {
   });
 }
 
-const clock = (ms) => new Date(ms).toTimeString().slice(0, 5);
+const clock = clockAt;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
 export class Digest {
@@ -181,7 +183,7 @@ export class Digest {
       const user = `The hour from ${clock(hour)} to ${clock(hour + HOUR)} on ${dayOf(hour)}.\n\nFindings:\n${chunk.map(line).join('\n')}`;
       const { reply } = await this.findings.ask(user, { system: HOUR_SYSTEM, schema: HOUR_SCHEMA, name: 'hour', most: 8192 });
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
-        const text = String(it?.text ?? '').trim().slice(0, 400);
+        const text = twelveHour(String(it?.text ?? '').trim().slice(0, 400));
         const ids = [...new Set((Array.isArray(it?.findings) ? it.findings : []).map(Number).filter((n) => byId.has(n)))];
         if (!text || !ids.length) continue;
         const cited = ids.map((n) => byId.get(n));
@@ -248,7 +250,7 @@ export class Digest {
     }
     const user = `${day}, so far:\n${items.map(line).join('\n')}`;
     const { reply } = await this.findings.ask(user, { system: DAY_SYSTEM, schema: DAY_SCHEMA, name: 'day' });
-    const text = String(reply?.overview ?? '').trim().slice(0, 3000);
+    const text = twelveHour(String(reply?.overview ?? '').trim().slice(0, 3000));
     this.db.prepare(`INSERT INTO digest_overviews (day, scope, text, items, made_at) VALUES (?, ?, ?, ?, ?)
                      ON CONFLICT(day, scope) DO UPDATE SET text = excluded.text, items = excluded.items, made_at = excluded.made_at`)
       .run(day, scope, text, items.length, this.now());

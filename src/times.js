@@ -16,6 +16,31 @@ const OWNERS = new Set(['unit', 'units', 'car', 'engine', 'medic', 'ladder', 're
 const clock = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
+ * The time of day something happened, on the 12-hour clock in the server's time zone: "2:47 PM".
+ * @param {number} ms - When.
+ * @returns {string}
+ */
+export function clockAt(ms) {
+  const d = new Date(ms);
+  return clock(d.getHours(), d.getMinutes());
+}
+
+/**
+ * Times a model wrote on the 24-hour clock, on the 12-hour one: "en route at 14:47" is "en route at 2:47 PM", as are
+ * "1447 hours" and "14:47 hours". One that could be either ("9:12", "12:30") is left as written.
+ * @param {string} text - A summary.
+ * @returns {string}
+ */
+export function twelveHour(text) {
+  return String(text ?? '')
+    .replace(/(?<![\w:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(\s+hours?\b)?(?!\s*[ap]\.?m\b)/gi, (m, h, min, hrs) => {
+      const n = Number(h);
+      return n >= 13 || n === 0 || (h.length === 2 && h[0] === '0') || hrs ? clock(n, Number(min)) : m;
+    })
+    .replace(/(?<![\w:.])([01]\d|2[0-3])([0-5]\d)\s+hours?\b/gi, (m, h, min) => clock(Number(h), Number(min)));
+}
+
+/**
  * The numbers in a transmission's readings that are the time it was said.
  * @param {string[]} texts - Its readings.
  * @param {number} at - When it was said (ms); the hour is read in the server's time zone.

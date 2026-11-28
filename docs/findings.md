@@ -186,6 +186,10 @@ zone, as a time. In real traffic they were 0 to 3 minutes off. Not a time:
 The times go to the model after the transmission ("Times said in it: 1447 (2:47 PM)"), and an address, road or unit
 the model writes that's only a time is taken out, shown as **Left out, a time**.
 
+Findings and the day so far write times on the 12-hour clock ("en route at 2:47 PM"): the model is asked to, and a
+time it still writes on the 24-hour clock ("at 14:47", "1447 hours") is changed. One that could be either ("9:12")
+is left as written. Findings read before this keep their times.
+
 ### Hearing a clip again
 
 Hearing the same clip with the same engine gives the same words, so a clip is heard again *told which words to

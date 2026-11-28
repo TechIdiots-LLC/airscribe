@@ -5,6 +5,7 @@
 - Channels → Try channels shows how many of each service haven't been tried on this radio yet ("7 of 68 left"), says why when there's nothing left to try instead of starting and stopping at once, and has Try the quiet ones again beside Forget them all
 - Channels: Words and Static columns beside Heard count each channel's last week as Try channels does: transmissions with words, and those that opened on static. Hover over Words for the last words heard; Static shows red when it's half or more
 - Map → Channels: Show all and Hide all replace the one "Show channels on the map" box, and an admin can Remove a channel from the map beside its name, or Remove all of them, back to Not placed yet
+- Findings and the day so far write times on the 12-hour clock, "en route at 2:47 PM" rather than "at 14:47"
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

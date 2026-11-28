@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timesIn, withoutTimes } from '../src/times.js';
+import { timesIn, twelveHour, withoutTimes } from '../src/times.js';
 
 // Local time, as the server reads it
 const at = (h, m, s = 0) => new Date(2026, 10, 25, h, m, s).getTime();
@@ -56,4 +56,12 @@ test('a house number that is the time, on a street that has no such number, is t
   assert.deepEqual(found.roads, ['Lancaster Street'], 'the road was said');
   assert.deepEqual(withoutTimes({ addresses: ['1720 Lancaster Street'] }, times).addresses, ['1720 Lancaster Street'],
     'no addresses imported to say otherwise: kept');
+});
+
+test('a time the model wrote on the 24-hour clock goes on the 12-hour one', () => {
+  assert.equal(twelveHour('Dispatch shows Engine 3 en route at 14:47.'), 'Dispatch shows Engine 3 en route at 2:47 PM.');
+  assert.equal(twelveHour('Back in quarters 1447 hours, cleared at 00:15'), 'Back in quarters 2:47 PM, cleared at 12:15 AM');
+  assert.equal(twelveHour('On scene at 09:05 and 9:12 hours'), 'On scene at 9:05 AM and 9:12 AM');
+  for (const s of ['Car 12 at 9:12.', 'At 2:47 PM, Engine 3', 'Lunch at 12:30', '1447 Main Street', 'Unit 2147 en route',
+    'PL 114.8', 'at 14:47 pm', 'a 3:1 ratio']) assert.equal(twelveHour(s), s, s);
 });

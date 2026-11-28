@@ -57,7 +57,7 @@ test('the day so far: each hour summed up once it’s read, then the day’s ove
   const before = asked.length;
   const r = await findings.digest.run();
   assert.deepEqual(r, { hours: 1, items: 2, days: ['2026-11-25'] });
-  assert.match(asked[before].messages[1].content, new RegExp(`#${a} \\[Fire Dispatch, 13:05\\] engine 3 respond to 12 elm street for smoke`));
+  assert.match(asked[before].messages[1].content, new RegExp(`#${a} \\[Fire Dispatch, 1:05 PM\\] engine 3 respond to 12 elm street for smoke`));
   assert.equal(asked[before].format.required.join(), 'items', 'its own schema');
   assert.equal(asked.length - before, 4, 'the hour, then the overview for every radio and for each of the two');
 
@@ -115,7 +115,7 @@ test('the day so far: the latest hours first, and one that fails waits rather th
   }
   assert.deepEqual(findings.digest.due(), [...hours].reverse(), 'the latest first');
 
-  broken = '15:00';
+  broken = '3:00 PM';
   await assert.rejects(findings.digest.run(), /out of memory/);
   assert.match(findings.digest.day().lastError.error, /out of memory/);
   const r = await findings.digest.run();
