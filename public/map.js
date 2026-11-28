@@ -501,6 +501,8 @@ function drawSaid() {
 function words(t) {
   // A packet the radio's modem decoded: what it said
   if (t.data) return { text: (t.packets ?? []).map((p) => `${p.source}: ${p.summary}`).join(' · ') || '(packet)', state: 'silent' };
+  // Morse code, read from the audio: what no speech model could
+  if (t.details?.morse) return { text: `Morse: ${t.details.morse.text}`, state: '' };
   // Static, by how it measured: what a model made of the hiss isn't shown
   if (t.static) return { text: '(static)', state: 'silent' };
   const scripts = t.transcripts ?? [];

@@ -39,6 +39,8 @@ input[type=search] { flex: 1 1 140px; min-width: 0; }
 .tag.sent { color: var(--bad); }
 .tag.heard { color: var(--ok); }
 .tag.static { color: var(--warn); border-color: var(--warn); cursor: help; }
+.tag.morse { color: var(--accent); border-color: var(--accent); }
+.tx-morse { margin-top: 4px; font-family: ui-monospace, monospace; letter-spacing: 0.05em; cursor: help; }
 li.static .tx-text { opacity: .55; }
 li.sent { border-left: 3px solid var(--bad); }
 .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }

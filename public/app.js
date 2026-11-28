@@ -383,6 +383,9 @@ function renderTx(t) {
     ...(t.data ? [] : others.map((s) =>
       el('div', { className: `tx-text alt ${s.status === 'done' ? '' : s.status}` },
         el('span', { className: 'engine' }, `${s.engine} `), bodyOf(s)))),
+    // A station ID in Morse, read from the audio (src/morse.js)
+    t.details?.morse ? el('div', { className: 'tx-morse', title: `Morse code, ${t.details.morse.wpm} WPM on a ${t.details.morse.hz} Hz tone` },
+      el('span', { className: 'tag morse' }, 'Morse'), ` ${t.details.morse.text}`) : '',
     packets,
     // 'metadata' rather than 'none' so the player shows the clip's length
     // instead of 0:00 until it is played. A transmission is seconds long, so

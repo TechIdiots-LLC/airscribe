@@ -8,9 +8,11 @@ import { linkOf, sendsRecordings } from './models.js';
 import { quieting } from './quality.js';
 import { decodePacket } from './aprs.js';
 import { AfskDecoder } from './afsk.js';
+import { decodeMorse } from './morse.js';
 
 /** A transmission this short with a packet in it was only the packet: data, not speech. */
 const DATA_MS = 2500;
+const MORSE_MAX_MS = 45_000;  // longer, a clip is talk: Morse isn't looked for
 
 /**
  * Ties the sidecar, the segmenter, the transcriber and the store together.
@@ -382,6 +384,9 @@ export class Manager extends EventEmitter {
     // A radio's own transmission has neither.
     const rssi = clip.transmit ? null
       : this.signal.has(mac) ? this.signal.get(mac) : this.state.get(mac)?.rssi ?? null;
+    // A station ID in Morse, which no speech model reads; a long clip is speech, and reading it would hold things up
+    const morse = clip.transmit || clip.durationMs > MORSE_MAX_MS ? null : decodeMorse(clip.pcm, this.audio.sampleRate);
+    const extra = { ...(said ? { ...said.details, source: 'bluetooth' } : {}), ...(morse ? { morse } : {}) };
     const id = this.store.addTransmission({
       mac,
       startedAt,
@@ -391,7 +396,7 @@ export class Manager extends EventEmitter {
       channel: said ? null : channel ?? null,
       channelName: said ? said.channelName : info?.name ?? null,
       channelHz: said ? said.channelHz : info?.rx_hz ?? null,
-      ...(said ? { details: { ...said.details, source: 'bluetooth' } } : {}),
+      ...(Object.keys(extra).length ? { details: extra } : {}),
       rssi: Number.isInteger(rssi) ? rssi : null,
       snrDb: clip.transmit ? null : quieting(clip.pcm, this.audio.sampleRate),
     });

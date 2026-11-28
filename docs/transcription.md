@@ -372,6 +372,30 @@ clip at a time:
 curl -X POST -H 'authorization: Bearer <token>'   'http://localhost:8100/api/transmissions/42/transcribe?engine=tiny'
 ```
 
+## Morse code
+
+Speech engines can't read Morse, so AirScribe decodes it itself (`src/morse.js`) from each clip heard, up to 45
+seconds long, as it's saved. On FM it's nearly always a repeater or a club station sending its callsign: one steady
+tone, keyed at an even speed. What it spelled shows under the transcript in the feed, tagged **Morse** (hover for
+its speed and pitch), and on the map in place of "no speech". It's kept in the transmission's details as
+`morse: {text, wpm, hz}`, so a search for the callsign finds it. The clip is still transcribed.
+
+How it's read:
+
+- The tone is the frequency between 300 and 1500 Hz that most of the clip's sound is at. A millisecond is on while
+  the tone is loud and most of what's heard: speech and hiss spread over many frequencies.
+- The dot length is the one the on and off times fit best: a dash is 3 dots, a gap between letters 3, between
+  words 7. It covers 5 to 60 WPM, and the sender's own speed wobble.
+- Nothing is reported for timing that fits no dot length (speech), fewer than 3 letters, more than 1 in 5 letters
+  that aren't Morse (shown as `*`), all dots or all dashes, or one letter over and over (a courtesy beep, a pager).
+
+To try it on clips already saved:
+
+```sh
+node tools/morse.mjs /var/lib/airscribe/clips    # lists the clips with Morse in them
+node tools/morse.mjs some-clip.wav
+```
+
 ## whisper.cpp
 
 ```json
