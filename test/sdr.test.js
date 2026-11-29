@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChannelRx, SAMPLE_RATE, hasTone, toFloat } from '../src/sdr/dsp.js';
 import { Receiver, planWindows } from '../src/sdr/receiver.js';
-import { RtlTcp, explain, listDongles } from '../src/sdr/rtltcp.js';
+import { RtlTcp, explain, listDongles, startRtlTcp } from '../src/sdr/rtltcp.js';
 import { checkSettings, remoteOf } from '../src/sdr/index.js';
 import { checkChannel, limitsOf } from '../src/channels.js';
 import { iq, talk } from './fixtures/sdr-signal.js';
@@ -178,6 +178,34 @@ test('rtl_tcp that isn\'t is said so', async () => {
   const opened = new RtlTcp({ host: 'x', port: 1, connect: () => socket }).open();
   socket.emit('data', Buffer.from('HTTP/1.1 400 Bad'));
   await assert.rejects(opened, /isn't rtl_tcp/);
+});
+
+test('rtl_tcp not listening yet is tried again', async () => {
+  const header = Buffer.concat([Buffer.from('RTL0', 'latin1'), Buffer.from([0, 0, 0, 5, 0, 0, 0, 29])]);
+  let tries = 0;
+  const connect = () => {
+    const socket = Object.assign(new EventEmitter(), { write() {}, destroy() {}, setNoDelay() {} });
+    tries += 1;
+    const n = tries;
+    setImmediate(() => (n < 3
+      ? socket.emit('error', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }))
+      : socket.emit('data', header)));
+    return socket;
+  };
+  assert.deepEqual(await new RtlTcp({ host: 'x', port: 1, connect }).open({ waitMs: 0 }), { tuner: 'R820T', gains: 29 });
+  assert.equal(tries, 3);
+});
+
+test('rtl_tcp started here is ready once it has tuned: its "listening" is held back in the pipe', async () => {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
+  const spawn = (cmd, args) => {
+    assert.equal(cmd, 'rtl_tcp');
+    assert.deepEqual(args.slice(0, 6), ['-a', '127.0.0.1', '-p', '4321', '-d', '0']);
+    setImmediate(() => child.stderr.write('Found Rafael Micro R820T tuner\n[R82XX] PLL not locked!\nTuned to 100000000 Hz.\n'));
+    return child;
+  };
+  const started = await startRtlTcp({ spawn, port: 4321 });
+  assert.equal(started.port, 4321);
 });
 
 test('the dongles plugged in are read from sysfs, in librtlsdr\'s order', () => {

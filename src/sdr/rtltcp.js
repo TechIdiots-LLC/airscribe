@@ -24,8 +24,22 @@ export class RtlTcp extends EventEmitter {
     this.socket = null;
   }
 
-  /** @returns {Promise<{tuner: string, gains: number}>} Once connected: the tuner it has. */
-  open() {
+  /**
+   * @param {{tries?: number, waitMs?: number}} [o] - Refused connections retried, as rtl_tcp may not be listening yet.
+   * @returns {Promise<{tuner: string, gains: number}>} Once connected: the tuner it has.
+   */
+  async open({ tries = 20, waitMs = 100 } = {}) {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.attempt();
+      } catch (e) {
+        if (e.code !== 'ECONNREFUSED' || i >= tries) throw e;
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+    }
+  }
+
+  attempt() {
     return new Promise((resolve, reject) => {
       const socket = this.connectTo({ host: this.host, port: this.port });
       this.socket = socket;
@@ -49,7 +63,7 @@ export class RtlTcp extends EventEmitter {
         if (head.length > 12) this.emit('data', head.subarray(12));
       });
       socket.on('error', (e) => {
-        if (!ready) reject(new Error(`couldn't reach rtl_tcp at ${this.host}:${this.port}: ${e.message}`));
+        if (!ready) reject(Object.assign(new Error(`couldn't reach rtl_tcp at ${this.host}:${this.port}: ${e.message}`), { code: e.code }));
         else this.emit('error', e);
       });
       socket.on('close', () => {
@@ -182,8 +196,10 @@ export async function startRtlTcp({ device = '0', spawn = childSpawn, port, time
     const timer = setTimeout(() => finish(new Error(explain(said) ?? `rtl_tcp didn't start: ${said.trim().split('\n').pop() || 'no answer'}`)), timeoutMs);
     timer.unref?.();
     const read = (b) => {
+      if (done) return;
       said += String(b);
-      if (/listening/i.test(said)) finish(null, { host: '127.0.0.1', port: p, child, stop: () => child.kill?.() });
+      // "listening" goes to stdout, held back in a pipe; "Tuned to" is on stderr just before it opens the port
+      if (/listening|Tuned to /i.test(said)) finish(null, { host: '127.0.0.1', port: p, child, stop: () => child.kill?.() });
       else if (explain(said) && /Failed|error|No supported/i.test(said)) finish(new Error(explain(said)));
     };
     child.stdout?.on('data', read);
