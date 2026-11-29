@@ -2,6 +2,13 @@
 
 ## master
 ### ✨ Features and improvements
+- _...Add new stuff here..._
+
+### 🐞 Bug fixes
+- _...Add new stuff here..._
+
+## 0.11.0
+### ✨ Features and improvements
 - Channels → Try channels shows how many of each service haven't been tried on this radio yet ("7 of 68 left"), says why when there's nothing left to try instead of starting and stopping at once, and has Try the quiet ones again beside Forget them all
 - Channels: Words and Static columns beside Heard count each channel's last week as Try channels does: transmissions with words, and those that opened on static. Hover over Words for the last words heard; Static shows red when it's half or more
 - Map → Channels: Show all and Hide all replace the one "Show channels on the map" box, and an admin can Remove a channel from the map beside its name, or Remove all of them, back to Not placed yet
@@ -10,11 +17,9 @@
 - Map: channels, radios and stations are drawn by the map itself (GeoJSON layers) rather than as page elements moved on every frame, so panning and zooming stay smooth and an update changes only what changed
 - Map: Terrain (on base maps with elevation), Full screen, tilt on the compass, and a Layers button to turn channels, radios, stations, words, roads and the base map's labels, hillshade, 3D buildings and overlays on and off; remembered with your account
 - RTL-SDR dongles: Radios → Add an SDR adds one plugged in here, or rtl_tcp on another machine. AirScribe tunes it itself: every channel within about 1.6 MHz is heard at once, each its own transmission, and channels further apart are scanned. FM, AM and CTCSS tones; its channels in the Channels dialog, up to 1.766 GHz; gain, squelch and a tuning correction measured from what it hears in Controls (docs/sdr.md)
-- _...Add new stuff here..._
 
 ### 🐞 Bug fixes
 - Findings: a number read back after "location number", "log number", "case number" or "license number" is no longer taken for a plate ("Location number 711640 Alpha Echo, 711640AE" had been reported as plate 711640AE); "plate number" still is
-- _...Add new stuff here..._
 
 ## 0.10.0
 ### ✨ Features and improvements
