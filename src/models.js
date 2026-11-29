@@ -4,7 +4,8 @@
  * `link`: a model with `link: 'radiocli'` isn't reached over Bluetooth but
  * sends its recordings in, a transmission at a time, and one with
  * `link: 'sds-ble'` is a Uniden scanner reached over Bluetooth Low Energy,
- * which has none of a radio's controls (docs/scanners.md).
+ * which has none of a radio's controls (docs/scanners.md). One with `link: 'sdr'` is an RTL-SDR dongle, tuned and
+ * listened to by AirScribe itself (docs/sdr.md).
  *
  * `match` is a case-insensitive fragment of the Bluetooth name the radio
  * advertises. These fragments are guesses from the model names, not captured
@@ -31,11 +32,13 @@ export const MODELS = [
   // The SDS150 itself over Bluetooth LE, as Uniden's U/AWARE app reaches it: audio and what it's on, no sound
   // card. It advertises as "SDS150:" and its serial number
   { id: 'sds150-ble', vendor: 'Uniden', name: 'SDS150 (Bluetooth)', match: ['SDS150'], tested: false, link: 'sds-ble' },
+  // A dongle on rtl_tcp: AirScribe tunes it, demodulates its channels and scans them (src/sdr/)
+  { id: 'rtl-sdr', vendor: 'RTL-SDR', name: 'RTL-SDR dongle', match: [], tested: false, link: 'sdr' },
 ];
 
 /**
  * @param {string|null|undefined} id - A model id.
- * @returns {string|null} How that model is reached, when it isn't as the radios are: 'radiocli' or 'sds-ble'.
+ * @returns {string|null} How that model is reached, when it isn't as the radios are: 'radiocli', 'sds-ble' or 'sdr'.
  */
 export const linkOf = (id) => MODELS.find((m) => m.id === id)?.link ?? null;
 

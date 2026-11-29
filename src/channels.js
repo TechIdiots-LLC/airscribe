@@ -21,6 +21,22 @@ export const HAM_BANDS = [
   { from: 420e6, to: 450e6 },
 ];
 
+/** What an RTL-SDR dongle tunes: 24 MHz to 1.766 GHz (the R820T's range), the airband in AM only. */
+export const SDR_BANDS = [
+  { from: 24e6, to: 108e6, name: 'band below the airband' },
+  { from: 108e6, to: 136e6, mod: 'AM', name: 'airband' },
+  { from: 136e6, to: 1766e6, name: 'band above the airband' },
+];
+
+/**
+ * What a radio's channels may be: its bands, how long a name it shows, and whether AirScribe writes transmit on it.
+ * @param {string|null} link - The model's link (src/models.js): 'sdr' for a dongle, else a radio's.
+ * @returns {{bands: object[], nameMax: number, transmit: boolean}} Its limits.
+ */
+export const limitsOf = (link) => (link === 'sdr'
+  ? { bands: SDR_BANDS, nameMax: 24, transmit: false }
+  : { bands: RECEIVE_BANDS, nameMax: 10, transmit: true });
+
 const within = (hz, bands) => bands.find((b) => hz >= b.from && hz <= b.to) ?? null;
 
 /** @returns {object|null} The receive band a frequency is in, or null when the radio can't hear it. */
@@ -79,8 +95,8 @@ export function tone(value) {
  * @param {unknown} text - A name.
  * @returns {string} The radio's version of it.
  */
-export function radioName(text) {
-  return String(text ?? '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 10).trim();
+export function radioName(text, max = 10) {
+  return String(text ?? '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
 /**
@@ -89,16 +105,17 @@ export function radioName(text) {
  * whatever was asked.
  * @param {object} c - The channel: id (its slot, from 0), name, rx_hz, tx_hz,
  *   mod, bandwidth, rx_tone, tx_tone, scan, power, tx_disable.
+ * @param {{bands?: object[], nameMax?: number}} [limits] - The radio's (limitsOf).
  * @returns {object} The channel as the radio link takes it.
  */
-export function checkChannel(c) {
+export function checkChannel(c, { bands = RECEIVE_BANDS, nameMax = 10 } = {}) {
   if (!c || typeof c !== 'object') throw fail('a channel is an object');
   const id = c.id;
   if (!Number.isInteger(id) || id < 0 || id > 255) throw fail('a channel’s slot (id) is a whole number from 0');
   const rx = c.rx_hz ?? 0;
   if (rx === 0) return { id, rx_hz: 0 };
   if (!Number.isInteger(rx)) throw fail(`channel ${id + 1}: the receive frequency is in whole hertz`);
-  const band = receiveBand(rx);
+  const band = within(rx, bands);
   if (!band) throw fail(`channel ${id + 1}: the radio can’t receive ${rx / 1e6} MHz`);
   const tx = c.tx_hz ?? rx;
   if (!Number.isInteger(tx) || tx <= 0) throw fail(`channel ${id + 1}: the transmit frequency is in whole hertz`);
@@ -109,7 +126,7 @@ export function checkChannel(c) {
   if (bandwidth !== 'wide' && bandwidth !== 'narrow') throw fail(`channel ${id + 1}: bandwidth is wide or narrow`);
   const power = c.power ?? 'low';
   if (!['high', 'medium', 'low'].includes(power)) throw fail(`channel ${id + 1}: power is high, medium or low`);
-  const name = radioName(c.name);
+  const name = radioName(c.name, nameMax);
   if (typeof c.name === 'string' && c.name.trim() && !name) throw fail(`channel ${id + 1}: the name has nothing the radio can show`);
   return {
     id, name, rx_hz: rx, tx_hz: tx, mod, bandwidth,
@@ -192,9 +209,10 @@ const SETTABLE = ['name', 'rx_hz', 'tx_hz', 'mod', 'bandwidth', 'rx_tone', 'tx_t
  * @param {number} id - The slot.
  * @param {object} current - The channel as read from the radio (decode_channel's fields).
  * @param {object} set - The fields to change.
+ * @param {{bands?: object[], nameMax?: number}} [limits] - The radio's (limitsOf).
  * @returns {object} The fields to change, normalised, for the radio link to patch in.
  */
-export function applySet(id, current, set) {
+export function applySet(id, current, set, { bands = RECEIVE_BANDS, nameMax = 10 } = {}) {
   const at = `channel ${id + 1}`;
   if (!set || typeof set !== 'object' || Array.isArray(set)) throw fail(`${at}: a change is an object of fields`);
   const unknown = Object.keys(set).filter((k) => !SETTABLE.includes(k));
@@ -202,14 +220,14 @@ export function applySet(id, current, set) {
   if (!current || current.empty) throw fail(`${at} is empty: there’s nothing on it to change`);
   const out = {};
   if ('name' in set) {
-    out.name = radioName(set.name);
+    out.name = radioName(set.name, nameMax);
     if (!out.name) throw fail(`${at}: a channel needs a name the radio can show`);
   }
   const rx = 'rx_hz' in set ? set.rx_hz : current.rx_hz;
   const mod = 'mod' in set ? String(set.mod).toUpperCase() : current.mod;
   if ('rx_hz' in set || 'mod' in set) {
     if (!Number.isInteger(rx) || rx <= 0) throw fail(`${at}: the receive frequency is in whole hertz`);
-    const band = receiveBand(rx);
+    const band = within(rx, bands);
     if (!band) throw fail(`${at}: the radio can’t receive ${rx / 1e6} MHz`);
     if (mod !== 'FM' && mod !== 'AM') throw fail(`${at}: a channel is FM or AM`);
     if (band.mod && mod !== band.mod) throw fail(`${at}: the ${band.name} is ${band.mod} only`);
@@ -244,9 +262,10 @@ export function applySet(id, current, set) {
  * to the channel in a slot ({id, set}), which is checked once the region has
  * been read for its backup (resolveWrite).
  * @param {unknown} list - The channels.
+ * @param {object} [limits] - The radio's (limitsOf).
  * @returns {object[]} Each with its kind: 'new', 'clear' or 'set'.
  */
-export function checkWrite(list) {
+export function checkWrite(list, limits) {
   if (!Array.isArray(list) || !list.length) throw fail('channels is a list of at least one');
   if (list.length > 256) throw fail('that’s more channels than a region holds');
   const out = list.map((c) => {
@@ -255,7 +274,7 @@ export function checkWrite(list) {
       if (!c.set || typeof c.set !== 'object') throw fail(`channel ${c.id + 1}: a change is an object of fields`);
       return { kind: 'set', id: c.id, set: c.set };
     }
-    const checked = checkChannel(c);
+    const checked = checkChannel(c, limits);
     return checked.rx_hz ? { kind: 'new', ...checked } : { kind: 'clear', ...checked };
   });
   if (new Set(out.map((c) => c.id)).size !== out.length) throw fail('a slot is given twice');
@@ -268,9 +287,10 @@ export function checkWrite(list) {
  * AirScribe doesn't model are kept. A change that changes nothing is left out.
  * @param {object[]} items - From checkWrite.
  * @param {object[]} slots - The region's every slot, as read (decode_channel's fields, with raw).
+ * @param {object} [limits] - The radio's (limitsOf).
  * @returns {object[]} For the radio link.
  */
-export function resolveWrite(items, slots) {
+export function resolveWrite(items, slots, limits) {
   const out = [];
   for (const { kind, ...c } of items) {
     if (kind !== 'set') {
@@ -278,7 +298,7 @@ export function resolveWrite(items, slots) {
       continue;
     }
     const current = slots.find((s) => s.id === c.id);
-    const set = applySet(c.id, current, c.set);
+    const set = applySet(c.id, current, c.set, limits);
     const changed = Object.fromEntries(Object.entries(set).filter(([k, v]) => current[k] !== v));
     if (Object.keys(changed).length) out.push({ id: c.id, raw: current.raw, set: changed });
   }

@@ -7,13 +7,14 @@ import { createAuth, readCookie } from './auth.js';
 import { PROVIDERS } from './logins.js';
 import { PUBLISH_DEFAULTS, publicCutoff, publishable, publicView } from './publish.js';
 import { insights } from './insights.js';
-import { checkWrite, resolveWrite } from './channels.js';
+import { checkWrite, limitsOf, resolveWrite } from './channels.js';
 import { SERVICES } from './uniden.js';
 import { homeOf } from './home.js';
 import { judge } from './quality.js';
 import { checkBeacon, checkProfile } from './beacon.js';
 import { creationOptions, requestOptions } from './webauthn.js';
 import { VERSION } from './updates.js';
+import { checkSettings as sdrSettings } from './sdr/index.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 
@@ -135,9 +136,10 @@ function channelQuery(value) {
  * @param {import('./findings.js').Findings} [o.findings] - Admin → Findings.
  * @param {import('./uniden.js').Uniden} [o.uniden] - Uniden's database, for the Map's Find.
  * @param {import('./trial.js').Trials} [o.trials] - Trying channels on a radio.
+ * @param {import('./sdr/index.js').Sdr} [o.sdr] - RTL-SDR dongles.
  * @returns {import('express').Express} The app.
  */
-export function createApp({ manager, store, sidecar, config, dataDir, updates, cleanup, radioreference, accounts, logins, findings, uniden, trials }) {
+export function createApp({ manager, store, sidecar, config, dataDir, updates, cleanup, radioreference, accounts, logins, findings, uniden, trials, sdr }) {
   const app = express();
   const linked = accounts && logins ? logins : null;
   const auth = createAuth(config, {
@@ -664,6 +666,14 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     const mac = radioFor(req, res);
     if (!mac) return;
     const { action, value } = req.body ?? {};
+    // An SDR's settings are its own, checked by src/sdr/
+    if (linkOf(store.radio(mac).model) === 'sdr') {
+      try {
+        return res.json(await manager.control(mac, action, value));
+      } catch (e) {
+        return res.status(e.status ?? 502).json({ error: e.message });
+      }
+    }
     if (!Object.hasOwn(CONTROLS, action)) {
       return res.status(400).json({ error: `action is one of ${Object.keys(CONTROLS).join(', ')}` });
     }
@@ -738,6 +748,8 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     if (!Number.isInteger(n) || n < 0 || n > 63) throw refuse('region is a whole number from 0', 400);
     return n;
   };
+  // What a radio's channels may be: a dongle's bands and names are wider than a handheld's
+  const limitsFor = (mac) => limitsOf(linkOf(store.radio(mac)?.model));
   const backupOf = (req, mac) => {
     const b = store.channelBackup(Number(req.params.id));
     if (!b || b.mac !== mac) throw refuse('no backup by that number for this radio', 404);
@@ -763,13 +775,13 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     // A ham channel listening with no tone: the one Uniden's database lists for it, to listen only with
     const toneless = read.channels.filter((c) => !c.empty && c.rx_hz && !c.rx_tone).map((c) => c.rx_hz);
     const tones = uniden?.count() && toneless.length ? uniden.tones(toneless, await homeOf({ radioreference, store })) : {};
-    return { ...read, qualityDays: QUALITY_DAYS, quality: Object.fromEntries([...rows].map(([name, r]) => [name, judge(r)])), said, tones };
+    return { limits: limitsFor(mac), ...read, qualityDays: QUALITY_DAYS, quality: Object.fromEntries([...rows].map(([name, r]) => [name, judge(r)])), said, tones };
   }));
   api.put('/radios/:mac/channels', admin, answer(async (req) => {
     const mac = macOf(req);
     // New channels, emptied slots, and changes to some fields of a channel,
     // which are checked against the region as it's read for the backup
-    const items = checkWrite(req.body?.channels);
+    const items = checkWrite(req.body?.channels, limitsFor(mac));
     const region = regionOf(req.body?.region);
     const label = String(req.body?.label ?? '').trim().slice(0, 100) ||
       `Before writing ${items.length} channel${items.length === 1 ? '' : 's'}`;
@@ -786,7 +798,7 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     // The region read first, so a change to an empty slot is refused (and one
     // that changes nothing left out) before a backup is kept for it
     const read = await fromRadio(manager.readChannels(mac, region));
-    const channels = resolveWrite(items, read.channels);
+    const channels = resolveWrite(items, read.channels, limitsFor(mac));
     if (!channels.length) return { region: read.region, name: read.name, results: [], backup: null, placed: 0 };
     const backup = store.addChannelBackup({ mac, region: read.region, regionName: read.name, label, channels: read.channels });
     const wrote = await fromRadio(manager.writeChannels(mac, backup.region, channels));
@@ -1029,15 +1041,33 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     }),
   );
 
+  // The RTL-SDR dongles plugged in here, to add one (docs/sdr.md)
+  api.get('/sdr/dongles', auth.settings, (req, res) => {
+    const saved = new Set(store.radios().filter((r) => linkOf(r.model) === 'sdr').map((r) => sdr?.settings(r.mac).device));
+    res.json((sdr?.dongles() ?? []).map((d) => ({ ...d, device: d.serial && d.serial !== '00000001' ? d.serial : String(d.index),
+      saved: saved.has(String(d.index)) || saved.has(d.serial) })));
+  });
+
   api.post('/radios', auth.settings, (req, res) => {
     const model = req.body?.model ?? null;
-    // A scanner has no Bluetooth address: it's given an id of the same shape
-    const mac = sendsRecordings(model) && !req.body?.mac ? newScannerId() : normalizeMac(req.body?.mac);
+    const isSdr = linkOf(model) === 'sdr';
+    // A scanner or a dongle has no Bluetooth address: it's given an id of the same shape
+    const mac = (sendsRecordings(model) || isSdr) && !req.body?.mac ? newScannerId() : normalizeMac(req.body?.mac);
     if (!mac) return res.status(400).json({ error: 'mac must be 12 hex digits' });
     if (model && !MODELS.some((m) => m.id === model)) {
       return res.status(400).json({ error: `unknown model ${model}` });
     }
     const name = String(req.body.name || model || mac).slice(0, 60);
+    if (isSdr) {
+      if (!sdr) return res.status(400).json({ error: 'SDRs aren\'t available here' });
+      let settings;
+      try {
+        settings = { ...sdr.settings(mac), ...sdrSettings({ device: req.body?.device ?? '0' }) };
+      } catch (e) {
+        return res.status(400).json({ error: e.message });
+      }
+      sdr.save(mac, { settings });
+    }
     store.saveRadio({ mac, name, model });
     res.status(201).json(store.radio(mac));
   });
@@ -1066,6 +1096,7 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
       const mac = normalizeMac(req.params.mac);
       if (!mac) return res.status(400).json({ error: 'bad mac' });
       await manager.disconnect(mac).catch(() => {});
+      if (linkOf(store.radio(mac)?.model) === 'sdr') sdr?.forget(mac);
       store.deleteRadio(mac);
       res.status(204).end();
     }),

@@ -10,8 +10,8 @@ if [ "$1" = "configure" ]; then
         useradd --system --gid airscribe --home-dir /var/lib/airscribe --no-create-home \
             --shell /usr/sbin/nologin --comment "AirScribe service" airscribe
     fi
-    # The Bluetooth adapter and the GPU's render node (transcription on an Intel GPU), where the groups exist
-    for g in bluetooth render video; do
+    # The Bluetooth adapter, the GPU's render node (transcription on an Intel GPU) and RTL-SDR dongles (plugdev), where the groups exist
+    for g in bluetooth render video plugdev; do
         if getent group "$g" >/dev/null; then usermod -aG "$g" airscribe || true; fi
     done
     install -d -o airscribe -g airscribe -m 0750 /var/lib/airscribe

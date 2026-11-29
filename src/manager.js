@@ -14,6 +14,11 @@ import { decodeMorse } from './morse.js';
 const DATA_MS = 2500;
 const MORSE_MAX_MS = 45_000;  // longer, a clip is talk: Morse isn't looked for
 
+const hasStream = (e) => Number.isInteger(e.stream);
+/** A radio's own key, or one of its channels' for a radio hearing several at once. */
+const streamKey = (e) => (hasStream(e) ? `${e.mac}#${e.stream}` : e.mac);
+const macOfKey = (key) => key.split('#')[0];
+
 /**
  * Ties the sidecar, the segmenter, the transcriber and the store together.
  *
@@ -51,10 +56,11 @@ export class Manager extends EventEmitter {
     this.wanted = new Set(); // radios that should be connected
     this.retries = new Map(); // mac -> {timer, delay}
     this.channels = new Map(); // mac -> Map(index -> {name, rx_hz})
-    this.onAir = new Map();    // mac -> the channel a run started on
-    this.signal = new Map();   // mac -> the strongest signal reading during the run on the air
+    // Keyed by radio, or by radio and channel for one hearing several at once (an SDR): streamKey
+    this.onAir = new Map();    // the channel a run started on
+    this.signal = new Map();   // the strongest signal reading during the run on the air
     this.waiting = new Map();  // mac -> packets heard before the transmission they came in had ended
-    this.modems = new Map();   // mac -> the packet decoder reading its audio (src/afsk.js)
+    this.modems = new Map();   // the packet decoder reading its audio (src/afsk.js)
     this.scannerOn = new Map(); // mac -> what an SDS150 over Bluetooth said its last transmission was
     this.screens = new Map();   // mac -> an SDS150's screen, as it last changed
     sidecar.on('event', (e) => this.onEvent(e));
@@ -74,7 +80,7 @@ export class Manager extends EventEmitter {
           this.clearRetry(e.mac);
         } else {
           // A radio that drops mid-transmission still owes us the clip so far.
-          this.segmenters.get(e.mac)?.flush();
+          for (const [key, seg] of this.segmenters) if (macOfKey(key) === e.mac) seg.flush();
           s.rx = false;
           s.tx = false;
           // Dropping is normal — a radio goes out of range, its battery dies,
@@ -128,29 +134,36 @@ export class Manager extends EventEmitter {
           position: { lat: e.lat, lon: e.lon, alt_m: e.alt_m, speed: e.speed, heading: e.heading, at: Date.now() },
         });
         break;
-      case 'audio-start':
-        this.segmenterFor(e.mac).begin({ transmit: !!e.transmit });
+      // A stream is one channel of a radio hearing several at once: it says what's on the air itself
+      case 'audio-start': {
+        const key = streamKey(e);
+        this.segmenterFor(key).begin({ transmit: !!e.transmit });
         // Captured when the run opens rather than when the clip is written:
         // a scanning radio may have moved on by the time it closes.
-        this.onAir.set(e.mac, this.state.get(e.mac)?.channel);
-        this.signal.set(e.mac, e.transmit ? null : this.state.get(e.mac)?.rssi ?? null);
-        this.setActivity(e.mac, { rx: !e.transmit, tx: !!e.transmit });
+        this.onAir.set(key, hasStream(e) ? e.stream : this.state.get(e.mac)?.channel);
+        this.signal.set(key, e.transmit ? null : this.state.get(e.mac)?.rssi ?? null);
+        if (!hasStream(e)) this.setActivity(e.mac, { rx: !e.transmit, tx: !!e.transmit });
         break;
-      case 'audio-end':
-        this.segmenterFor(e.mac).end();
-        this.signal.delete(e.mac);
-        this.setActivity(e.mac, { rx: false, tx: false });
+      }
+      case 'audio-end': {
+        const key = streamKey(e);
+        if (Number.isInteger(e.rssi)) this.signal.set(key, e.rssi);
+        this.segmenterFor(key).end();
+        this.signal.delete(key);
+        if (!hasStream(e)) this.setActivity(e.mac, { rx: false, tx: false });
         break;
+      }
       case 'audio': {
-        const pcm = Buffer.from(e.pcm, 'base64');
-        this.segmenterFor(e.mac).push(pcm, {
+        const key = streamKey(e);
+        const pcm = Buffer.isBuffer(e.pcm) ? e.pcm : Buffer.from(e.pcm, 'base64');
+        this.segmenterFor(key).push(pcm, {
           rx: !!e.rx,
           transmit: !!e.transmit,
         });
         // Packets in what it heard, decoded here as well as by its own modem
-        if (!e.transmit && !this.state.get(e.mac)?.tx) this.modemFor(e.mac).push(pcm);
+        if (!e.transmit && !this.state.get(e.mac)?.tx) this.modemFor(key).push(pcm);
         // A backend that sends no run markers still drives the indicator.
-        this.setActivity(e.mac, { rx: !!e.rx, tx: !!e.transmit });
+        if (!hasStream(e)) this.setActivity(e.mac, { rx: !!e.rx, tx: !!e.transmit });
         break;
       }
       // What one transmission's audio actually amounted to. Logged rather
@@ -288,35 +301,36 @@ export class Manager extends EventEmitter {
   }
 
   /**
-   * @param {string} mac - Radio MAC.
-   * @returns {Segmenter} That radio's segmenter, created on first use.
+   * @param {string} key - A radio, or one of its channels (streamKey).
+   * @returns {Segmenter} Its segmenter, created on first use.
    */
-  segmenterFor(mac) {
-    let seg = this.segmenters.get(mac);
+  segmenterFor(key) {
+    let seg = this.segmenters.get(key);
     if (!seg) {
-      seg = new Segmenter({ ...this.audio, onClip: (clip) => this.onClip(mac, clip) });
-      this.segmenters.set(mac, seg);
+      seg = new Segmenter({ ...this.audio, onClip: (clip) => this.onClip(macOfKey(key), clip, key) });
+      this.segmenters.set(key, seg);
     }
     return seg;
   }
 
   /**
-   * @param {string} mac - Radio MAC.
-   * @returns {AfskDecoder} The packet decoder reading that radio's audio, created on first use. Each frame it
+   * @param {string} key - A radio, or one of its channels (streamKey).
+   * @returns {AfskDecoder} The packet decoder reading its audio, created on first use. Each frame it
    *   finds is a packet as the radio's own modem's are, on the channel the radio was on.
    */
-  modemFor(mac) {
-    let modem = this.modems.get(mac);
+  modemFor(key) {
+    let modem = this.modems.get(key);
+    const mac = macOfKey(key);
     if (!modem) {
       modem = new AfskDecoder(this.audio?.sampleRate ?? 32000, (frame) => {
         try {
-          this.onPacket({ mac, channel: this.onAir.get(mac) ?? this.state.get(mac)?.channel ?? null,
+          this.onPacket({ mac, channel: this.onAir.get(key) ?? this.state.get(mac)?.channel ?? null,
             data: frame.toString('hex'), decoder: 'airscribe' });
         } catch (err) {
           console.error(`[packet] ${mac}: ${err.message}`);
         }
       });
-      this.modems.set(mac, modem);
+      this.modems.set(key, modem);
     }
     return modem;
   }
@@ -363,9 +377,10 @@ export class Manager extends EventEmitter {
   /**
    * @param {string} mac - Radio that produced the clip.
    * @param {{startMs: number, durationMs: number, pcm: Buffer, transmit: boolean}} clip - The audio.
+   * @param {string} [key] - The stream it came in on (streamKey), when not the radio's only one.
    * @returns {void}
    */
-  onClip(mac, clip) {
+  onClip(mac, clip, key = mac) {
     const startedAt = Date.now() - Math.round(clip.durationMs);
     const dir = join(this.dataDir, 'clips', mac.replaceAll(':', ''));
     mkdirSync(dir, { recursive: true });
@@ -376,14 +391,14 @@ export class Manager extends EventEmitter {
     const engineWav = join(dir, name.replace('.wav', '.16k.wav'));
     writeFileSync(engineWav, encodeWav(halveRate(clip.pcm), this.audio.sampleRate / 2));
 
-    const channel = this.onAir.get(mac) ?? this.state.get(mac)?.channel ?? null;
+    const channel = this.onAir.get(key) ?? this.state.get(mac)?.channel ?? null;
     const info = this.channels.get(mac)?.get(channel);
     // A scanner names what it's on itself; filed as a radiocli recording is (src/radiocli.js)
     const said = this.scannerOn.has(mac) ? readSidecar(this.scannerOn.get(mac), clip.durationMs) : null;
     // How it came through, for telling a station out of range (src/quality.js).
     // A radio's own transmission has neither.
     const rssi = clip.transmit ? null
-      : this.signal.has(mac) ? this.signal.get(mac) : this.state.get(mac)?.rssi ?? null;
+      : this.signal.has(key) ? this.signal.get(key) : this.state.get(mac)?.rssi ?? null;
     // A station ID in Morse, which no speech model reads; a long clip is speech, and reading it would hold things up
     const morse = clip.transmit || clip.durationMs > MORSE_MAX_MS ? null : decodeMorse(clip.pcm, this.audio.sampleRate);
     const extra = { ...(said ? { ...said.details, source: 'bluetooth' } : {}), ...(morse ? { morse } : {}) };

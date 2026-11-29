@@ -17,6 +17,9 @@ import { Roads } from './roads.js';
 import { Uniden } from './uniden.js';
 import { Trials } from './trial.js';
 import { homeOf } from './home.js';
+import { Sdr } from './sdr/index.js';
+import { Links } from './links.js';
+import { linkOf } from './models.js';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -56,8 +59,11 @@ const accounts = new Accounts(store.db, { rememberDays: config.twoStep?.remember
 assertSafeToListen(config, { admins: accounts.admins() });
 // Bumble keeps its own pairing keys; beside the database, the one folder the service may write
 const sidecar = new Sidecar({ keys: join(config.dataDir, 'bumble-keys.json'), ...config.sidecar });
+// RTL-SDR dongles, which AirScribe tunes and listens to itself (docs/sdr.md)
+const sdr = new Sdr({ store, sampleRate: config.audio.sampleRate });
+const isSdr = (mac) => linkOf(store.radio(mac)?.model) === 'sdr';
 const manager = new Manager({
-  sidecar,
+  sidecar: new Links({ sidecar, sdr, isSdr }),
   store,
   engines,
   primary,
@@ -93,7 +99,7 @@ const roads = new Roads({ store, overpass: config.findings?.overpass, tiles: con
 const findings = new Findings({ store, manager, primary, engines: extra, roads });
 findings.start();
 const app = createApp({
-  manager, store, sidecar, config, dataDir: config.dataDir, updates, cleanup, radioreference, accounts, logins, findings, uniden, trials,
+  manager, store, sidecar, config, dataDir: config.dataDir, updates, cleanup, radioreference, accounts, logins, findings, uniden, trials, sdr,
 });
 
 // One address: signed-out visitors get the public view (docs/publishing.md)
@@ -110,6 +116,10 @@ const server = app.listen(config.port, config.host, () => {
   // What was waiting to be transcribed when it last stopped
   const resumed = manager.resume();
   if (resumed) console.log(`[stt] ${resumed} clips left untranscribed at the last stop, queued again`);
+  // SDRs that were on when it stopped
+  for (const r of store.radios()) {
+    if (isSdr(r.mac) && sdr.settings(r.mac).on) manager.connect(r.mac).catch(() => {});
+  }
 });
 
 const shutdown = () => {
@@ -119,6 +129,7 @@ const shutdown = () => {
   trials.stop();
   manager.stopRetrying();
   sidecar.stop();
+  sdr.stopAll();
   for (const e of engines.values()) e.stop?.(); // release any held workers
 
   server.close(() => {
