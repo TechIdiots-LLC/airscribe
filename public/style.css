@@ -49,6 +49,7 @@ li.sent { border-left: 3px solid var(--bad); }
 .chan { color: var(--accent); }
 .meta.live { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0; margin-top: 3px; }
 .meta.live > span { white-space: nowrap; }
+.meta.why { color: var(--warn); }
 .tx-text { margin: 6px 0; white-space: pre-wrap; }
 .tx-text.pending { color: var(--muted); font-style: italic; }
 .tx-text.error { color: var(--bad); }

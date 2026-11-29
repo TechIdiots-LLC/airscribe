@@ -145,6 +145,8 @@ function renderRadios() {
         // badly and leave a channel name broken across lines.
         el('div', { className: 'meta' },
           `${models.get(r.model)?.name ?? 'unknown model'} · ${r.mac}`),
+        // Why it isn't connected: the dongle's driver, a radio out of range…
+        r.state === 'disconnected' && r.detail ? el('div', { className: 'meta why' }, r.detail) : '',
         connected
           ? el('div', { className: 'meta live' },
               // Signal is the only visible sign the radio is being polled,
@@ -809,7 +811,10 @@ function listen() {
     else if (u.type === 'purged') reload();   // a large cleanup: start the feed again
     else if (u.type === 'status' || u.type === 'activity') {
       const r = radios.find((x) => x.mac === u.mac);
-      if (r) { Object.assign(r, u); delete r.type; renderRadios(); }
+      if (r) {
+        if (u.type === 'status' && !('detail' in u)) delete r.detail;   // the last reason no longer holds
+        Object.assign(r, u); delete r.type; renderRadios();
+      }
     }
     // The one stream, passed on: the Map view lights channels from it
     document.dispatchEvent(new CustomEvent(`airscribe:${u.type}`, { detail: u }));
