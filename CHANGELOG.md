@@ -7,6 +7,7 @@
 
 ### 🐞 Bug fixes
 - RTL-SDR: Connect starts a dongle plugged in here; in 0.11.0 it gave up after 10 seconds every time, waiting for a message rtl_tcp holds back
+- Findings → Export says why when the server turns it down (signed out, or two-step not confirmed this session) instead of the browser's "File wasn't available on site"
 - _...Add new stuff here..._
 
 ## 0.11.0

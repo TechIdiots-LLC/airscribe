@@ -501,6 +501,25 @@ function exportLink() {
   $('fd-export').href = withToken(`/api/admin/findings/export?${p}`);
 }
 $('fd-export-hours').oninput = exportLink;
+// Fetched rather than followed, so a refusal says why instead of the browser's "file wasn't available"
+$('fd-export').onclick = async (ev) => {
+  ev.preventDefault();
+  tabSay('Exporting…');
+  try {
+    const res = await fetch(ev.currentTarget.href);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || unanswered(res));
+    }
+    const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'airscribe-findings.json';
+    const url = URL.createObjectURL(await res.blob());
+    el('a', { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    tabSay('');
+  } catch (e) {
+    tabSay(`Couldn't export: ${e.message}`, true);
+  }
+};
 
 /** The list's search and "watch matches only", as query parameters. */
 function filters() {
