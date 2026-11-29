@@ -249,6 +249,7 @@ function renderControls(r, info) {
       try { renderControls(r, await api(`/radios/${r.mac}/controls`)); } catch { /* the message says enough */ }
     }
   };
+  if (info.sdr) return renderSdr(r, info, send);
   const channelSelect = (id, current, enabled = true) => el('select', {
     id, disabled: !enabled,
     onchange: (e) => send(id === 'ctl-a' ? 'channel_a' : 'channel_b', Number(e.target.value)),
@@ -285,6 +286,53 @@ function renderControls(r, info) {
   document.dispatchEvent(new CustomEvent('airscribe:controls-shown', { detail: { radio: r, body: $('controls-body') } }));
 }
 
+/** An R820T's gains, in dB: what rtl_tcp rounds a gain to. */
+const GAINS = [0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7, 16.6, 19.7, 20.7, 22.9, 25.4, 28, 29.7, 32.8, 33.8,
+  36.4, 37.2, 38.6, 40.2, 42.1, 43.4, 43.9, 44.5, 48, 49.6];
+
+/**
+ * An SDR's controls: which dongle, its gain, its tuning correction, squelch; and what it's listening to now.
+ * @param {object} r - The radio.
+ * @param {object} info - From the server (src/sdr/index.js controls).
+ * @param {(action: string, value: unknown) => Promise<void>} send - Changes one.
+ * @returns {void}
+ */
+function renderSdr(r, info, send) {
+  const s = info.settings;
+  const w = info.window;
+  const listening = !info.connected ? 'Not connected.'
+    : !w ? 'Connected, with no channels to listen to: add some with Channels, and tick Scan.'
+      : `${w.scanning ? 'Scanning: now on' : 'Listening to'} ${w.names.join(', ')} (around ${mhz(w.center)} MHz).`;
+  const out = el('output', {}, String(s.squelch));
+  const squelch = el('input', { id: 'sdr-squelch', type: 'range', min: 0, max: 9, step: 1, value: s.squelch,
+    oninput: () => { out.textContent = squelch.value; }, onchange: () => send('squelch', Number(squelch.value)) });
+  const gain = el('select', { id: 'sdr-gain', onchange: (e) => send('gain', e.target.value === 'auto' ? 'auto' : Number(e.target.value)) },
+    el('option', { value: 'auto', selected: s.gain === 'auto' }, 'Automatic'),
+    ...GAINS.map((g) => el('option', { value: g, selected: s.gain === g }, `${g} dB`)));
+  const ppm = el('input', { id: 'sdr-ppm', type: 'number', min: -200, max: 200, step: 1, value: s.ppm, size: 5,
+    onchange: (e) => send('ppm', Number(e.target.value)) });
+  const suggest = info.suggestPpm !== null && info.suggestPpm !== s.ppm
+    ? el('button', { className: 'link', onclick: () => send('ppm', info.suggestPpm) },
+      `Use ${info.suggestPpm} ppm, as measured from the last ${info.heard} transmissions`)
+    : '';
+  const device = el('input', { id: 'sdr-device', value: s.device, size: 18, spellcheck: false,
+    onchange: (e) => send('device', e.target.value.trim()) });
+  device.setAttribute('list', 'sdr-dongles');
+  const dongles = el('datalist', { id: 'sdr-dongles' },
+    ...info.dongles.map((d) => el('option', { value: d.serial && d.serial !== '00000001' ? d.serial : String(d.index) }, `${d.name} ${d.serial}`)));
+  $('controls-body').replaceChildren(el('p', { className: 'meta' },
+    info.tuner ? `RTL-SDR with an ${info.tuner} tuner. ` : '', listening),
+  el('div', { className: 'controls' },
+    el('label', { htmlFor: 'sdr-device' }, 'Dongle'),
+    el('span', {}, device, dongles, el('div', { className: 'meta' }, 'Its number or serial here, or host:port for rtl_tcp elsewhere. Takes effect on Connect.')),
+    el('label', { htmlFor: 'sdr-gain' }, 'Gain'), gain,
+    el('label', { htmlFor: 'sdr-squelch' }, 'Squelch'), el('span', { className: 'range' }, squelch, out),
+    el('label', { htmlFor: 'sdr-ppm' }, 'Correction (ppm)'), el('span', {}, ppm, ' ', suggest),
+    el('label', { htmlFor: 'sdr-bias' }, 'Bias tee'),
+    el('span', {}, el('input', { id: 'sdr-bias', type: 'checkbox', checked: s.biasTee, onchange: (e) => send('biasTee', e.target.checked) }),
+      el('span', { className: 'meta' }, ' power on the antenna socket, for an amplifier there'))));
+}
+
 async function remove(r) {
   if (confirm(`Remove ${r.name}? Its past transmissions are kept.`)) { await api(`/radios/${r.mac}`, { method: 'DELETE' }); await loadRadios(); }
 }
@@ -305,6 +353,37 @@ $('scan').onclick = async () => {
       ),
     );
   } catch (e) { list.replaceChildren(el('li', { className: 'tx-text error' }, e.message)); }
+};
+
+// An RTL-SDR dongle: one plugged in here, or rtl_tcp running elsewhere (docs/sdr.md)
+$('add-sdr').onclick = async () => {
+  const box = $('found');
+  const list = $('found-list');
+  box.hidden = false;
+  list.replaceChildren(el('li', {}, 'Looking for dongles…'));
+  const addSdr = async (device, name) => {
+    const n = prompt('A name for it:', name);
+    if (n === null) return;
+    try {
+      await api('/radios', { method: 'POST', body: { model: 'rtl-sdr', name: n.trim() || 'RTL-SDR', device } });
+      await loadRadios();
+      box.hidden = true;
+    } catch (e) { alert(e.message); }
+  };
+  const elsewhere = el('li', {}, el('strong', {}, 'rtl_tcp on another machine'),
+    el('div', { className: 'meta' }, 'A dongle plugged in somewhere else, with rtl_tcp running there.'),
+    el('div', { className: 'actions' }, el('button', { onclick: () => {
+      const where = prompt('Its address and port (host:port):', 'localhost:1234');
+      if (where) addSdr(where.trim(), 'RTL-SDR');
+    } }, 'Add')));
+  try {
+    const found = await api('/sdr/dongles');
+    list.replaceChildren(...found.map((d) => el('li', {},
+      el('strong', {}, d.name), el('div', { className: 'meta' }, `${d.id}${d.serial ? ` · serial ${d.serial}` : ''}`),
+      el('div', { className: 'actions' }, d.saved ? el('span', { className: 'pill ok' }, 'added')
+        : el('button', { onclick: () => addSdr(d.device, 'RTL-SDR') }, 'Add')))),
+    found.length ? '' : el('li', {}, 'No dongle plugged in here, or this machine can\'t see its USB devices.'), elsewhere);
+  } catch (e) { list.replaceChildren(el('li', { className: 'tx-text error' }, e.message), elsewhere); }
 };
 
 // A Uniden scanner, which sends its recordings in through radiocli rather than being found by a scan

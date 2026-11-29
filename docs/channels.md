@@ -13,6 +13,9 @@ The dialog says how many the radio reports ("3 of 30 channels programmed").
 The radio scans the region it's on, so it listens to at most those 30 at once
 (two, with dual watch on and scan off).
 
+An RTL-SDR dongle's channels are kept by AirScribe, in one list of up to 256 ([sdr.md](sdr.md#its-channels)). They
+can be 24 MHz to 1.766 GHz, with names up to 24 characters, and are receive-only.
+
 ## Changing them
 
 The list is edited in place, and nothing reaches the radio until **Write to

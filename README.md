@@ -45,6 +45,7 @@ npm run simulate        # fake radio + mock transcriber, no hardware needed
 | Delayed publishing to a public page | built: visitors who aren't signed in see what's published, behind the delay, on the same address; the podcast feed not built. See [docs/publishing.md](docs/publishing.md) |
 | Two-step verification (passkeys, authenticator apps, recovery codes) for controlling radios and Admin | working through the API and in Chromium with a virtual passkey; not yet with a real phone or key, see [docs/two-step.md](docs/two-step.md) |
 | Findings: a language model picks plates, addresses, roads and the like out of transcripts, a watch list, a webhook, the roads mentioned on the Map; admins only | working against a stand-in model server, through the API and in Chromium; roads from a real OpenStreetMap extract and Overpass; not yet with a real model, see [docs/findings.md](docs/findings.md) |
+| RTL-SDR dongles: AirScribe tunes them itself, every channel in a 1.6 MHz span heard at once, other spans scanned; FM, AM and CTCSS | working on made-up signals through a stand-in for rtl_tcp; not yet on a real dongle, see [docs/sdr.md](docs/sdr.md) |
 | Digital modes beyond packets (IRC, file transfer) | design only, see [docs/digital-modes.md](docs/digital-modes.md) |
 
 Documentation: [installing](docs/installing.md) · [accounts](docs/accounts.md) ·
@@ -53,7 +54,7 @@ Documentation: [installing](docs/installing.md) · [accounts](docs/accounts.md) 
 [publishing](docs/publishing.md) ·
 [segmentation](docs/segmentation.md) ·
 [transcription](docs/transcription.md) · [findings](docs/findings.md) · [Bluetooth link](docs/bluetooth.md) ·
-[a radio's channels](docs/channels.md) · [packets](docs/packets.md) · [scanners](docs/scanners.md) ·
+[a radio's channels](docs/channels.md) · [packets](docs/packets.md) · [scanners](docs/scanners.md) · [RTL-SDR dongles](docs/sdr.md) ·
 [the SDS150's Bluetooth protocol](docs/sds150-bluetooth.md) · [finding channels](docs/radioreference.md) · [digital modes](docs/digital-modes.md)
 
 Developed against a **BTech UV-Pro**, which is also BenLink's original target

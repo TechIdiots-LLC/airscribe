@@ -40,17 +40,21 @@ const when = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium
 export const mhz = (hz) => (hz / 1e6).toFixed(5).replace(/0+$/, '').replace(/\.$/, '');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// What the radio can take, as src/channels.js checks it (the server checks again)
+// What a handheld can take, as src/channels.js checks it (the server checks again); an SDR says its own
 const BANDS = [
   { from: 108e6, to: 136e6, mod: 'AM', name: 'airband' },
   { from: 136e6, to: 174e6, name: 'VHF' },
   { from: 400e6, to: 520e6, name: 'UHF' },
 ];
 const HAM = [[144e6, 148e6], [420e6, 450e6]];
-const bandOf = (hz) => BANDS.find((b) => hz >= b.from && hz <= b.to) ?? null;
+/** What the radio on show takes: its bands, its names' length, and whether AirScribe writes transmit on it. */
+const limits = () => shown?.limits ?? { bands: BANDS, nameMax: 10, transmit: true };
+const bandOf = (hz) => limits().bands.find((b) => hz >= b.from && hz <= b.to) ?? null;
 const isHam = (hz) => HAM.some(([a, b]) => hz >= a && hz <= b);
-/** A name as the radio can show it: ten plain characters. */
-const radioName = (s) => String(s ?? '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 10).trim();
+/** A name as the radio can show it: plain characters, as many as it shows. */
+const radioName = (s) => String(s ?? '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, limits().nameMax).trim();
+/** The bands, said: "108–136 MHz (the airband, AM), 136–174 and 400–520 MHz". */
+const bandsSaid = () => limits().bands.map((b) => `${b.from / 1e6}–${b.to / 1e6} MHz${b.mod ? ` (the ${b.name}, ${b.mod})` : ''}`).join(', ');
 
 /**
  * A tone as the radio link takes it ("", "127.3", "D023"), or null if it isn't one.
@@ -371,7 +375,7 @@ function edit(slot) {
  */
 function channelForm(c, { done, onDone, onCancel, keepTx }) {
   const input = (props) => el('input', { spellcheck: false, ...props });
-  const name = input({ value: c.name ?? '', maxLength: 10, required: true });
+  const name = input({ value: c.name ?? '', maxLength: limits().nameMax, required: true });
   const rx = input({ value: c.rx_hz ? mhz(c.rx_hz) : '', inputMode: 'decimal', placeholder: 'MHz', required: true, size: 10 });
   const mode = el('select', {},
     ...[['FM narrow', 'FM', 'narrow'], ['FM wide', 'FM', 'wide'], ['AM', 'AM', 'wide']].map(([t, m, b]) =>
@@ -397,10 +401,17 @@ function channelForm(c, { done, onDone, onCancel, keepTx }) {
   };
   txSel.onchange = showTx;
   showTx();
+  // A dongle only listens
+  const txField = field('Transmit', txSel);
+  if (!limits().transmit) {
+    txSel.value = 'off';
+    txField.hidden = true;
+    showTx();
+  }
 
   const form = el('form', { className: 'channel-form' },
     field('Name', name), field('Receive', rx), field('Mode', mode), field('Receive tone', rxTone),
-    field('Transmit', txSel), ...txOnly, field('Scan', scan),
+    txField, ...txOnly, field('Scan', scan),
     error,
     el('div', { className: 'row' }, el('button', { type: 'submit' }, done),
       onCancel ? el('button', { type: 'button', className: 'link', onclick: onCancel }, 'Cancel') : ''));
@@ -411,10 +422,10 @@ function channelForm(c, { done, onDone, onCancel, keepTx }) {
       error.hidden = false;
     };
     const n = radioName(name.value);
-    if (!n) return bad('A name the radio can show: up to ten plain letters, digits and signs.');
+    if (!n) return bad(`A name the radio can show: up to ${limits().nameMax} plain letters, digits and signs.`);
     const rxHz = Math.round(Number(rx.value.trim()) * 1e6);
     const band = Number.isFinite(rxHz) ? bandOf(rxHz) : null;
-    if (!band) return bad('The radio receives 108–136 MHz (the airband, AM), 136–174 and 400–520 MHz.');
+    if (!band) return bad(`The radio receives ${bandsSaid()}.`);
     const [mod, bandwidth] = mode.value.split('/');
     if (band.mod && mod !== band.mod) return bad(`The ${band.name} is ${band.mod} only.`);
     const rt = toneOf(rxTone.value);

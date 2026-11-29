@@ -9,6 +9,7 @@
 - Morse code is read from each clip: a repeater's or club station's ID shows under the transcript in the feed, tagged Morse, and on the map. tools/morse.mjs looks for it in clips already saved
 - Map: channels, radios and stations are drawn by the map itself (GeoJSON layers) rather than as page elements moved on every frame, so panning and zooming stay smooth and an update changes only what changed
 - Map: Terrain (on base maps with elevation), Full screen, tilt on the compass, and a Layers button to turn channels, radios, stations, words, roads and the base map's labels, hillshade, 3D buildings and overlays on and off; remembered with your account
+- RTL-SDR dongles: Radios → Add an SDR adds one plugged in here, or rtl_tcp on another machine. AirScribe tunes it itself: every channel within about 1.6 MHz is heard at once, each its own transmission, and channels further apart are scanned. FM, AM and CTCSS tones; its channels in the Channels dialog, up to 1.766 GHz; gain, squelch and a tuning correction measured from what it hears in Controls (docs/sdr.md)
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
