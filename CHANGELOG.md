@@ -6,6 +6,7 @@
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
+- RTL-SDR: Connect starts a dongle plugged in here; in 0.11.0 it gave up after 10 seconds every time, waiting for a message rtl_tcp holds back
 - _...Add new stuff here..._
 
 ## 0.11.0
