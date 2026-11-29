@@ -32,11 +32,11 @@ On the machine the dongle is **plugged into**, keep the kernel's TV-tuner driver
 `rtl_tcp` can't open it:
 
 ```sh
-echo "blacklist dvb_usb_rtl28xxu" > /etc/modprobe.d/no-rtl-tv.conf
-rmmod dvb_usb_rtl28xxu 2>/dev/null
+printf 'blacklist dvb_usb_rtl28xxu\nblacklist rtl2832_sdr\n' > /etc/modprobe.d/no-rtl-tv.conf
+modprobe -r rtl2832_sdr dvb_usb_rtl28xxu rtl2832
+lsmod | grep rtl28      # nothing, once they're out
 ```
 
-If `rmmod` says the module is in use, `modprobe -r rtl2832_sdr dvb_usb_rtl28xxu rtl2832` takes the chain out together.
 Then **unplug the dongle and plug it back in**: one the TV driver has had can stay half set up, and send the same
 block of bytes over and over whatever it's tuned to. Nothing is heard, and squelch 0 gives only noise.
 
