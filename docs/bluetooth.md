@@ -358,6 +358,9 @@ What it adds:
   made by BlueZ or Windows doesn't carry over, so the first connection pairs:
   put the radio in pairing mode for it. The probe's `bumble-keys.json` can be
   copied there instead, for the same dongle.
+  A key the radio refuses (it paired with something else since, or forgot us)
+  is dropped, and the same link pairs afresh; if the radio has hung up by then,
+  the card says to put it in pairing mode and connect again.
 - **An unencrypted link is used, with a warning.** The UV-Pro accepted
   encryption, but it isn't known to require it.
 - **The dongle takes no incoming connections.** Radios are dialled; nothing

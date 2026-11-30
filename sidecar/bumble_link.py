@@ -422,7 +422,7 @@ class BumbleStack:
         conn = await self.device.connect(mac, transport=core.PhysicalTransport.BR_EDR,
                                          timeout=CONNECT_SECONDS)
         try:
-            await asyncio.wait_for(conn.authenticate(), PAIR_SECONDS)
+            await self._authenticate(conn, mac)
             warning = None
             try:
                 await asyncio.wait_for(conn.encrypt(), ENCRYPT_SECONDS)
@@ -440,6 +440,24 @@ class BumbleStack:
         session = Session(conn, mux, warning)
         conn.on("disconnection", lambda _reason: self._on_disconnection(mac, session))
         return session
+
+    async def _authenticate(self, conn, mac):
+        """Use the pairing we have; one the radio refuses is forgotten, and it pairs afresh."""
+        try:
+            await asyncio.wait_for(conn.authenticate(), PAIR_SECONDS)
+            return
+        except Exception as e:
+            # 0x05: its key isn't ours (it paired again since); 0x06: it has none. Ours will never do
+            if getattr(e, "error_code", None) not in (0x05, 0x06) or self.device.keystore is None:
+                raise
+            try:
+                await self.device.keystore.delete(str(conn.peer_address))
+            except Exception:
+                pass
+            if conn.handle not in self.device.connections:
+                raise RuntimeError(f"{mac} refused the pairing AirScribe had kept, so it's forgotten: put the radio "
+                                   "in pairing mode and connect again") from e
+        await asyncio.wait_for(conn.authenticate(), PAIR_SECONDS)
 
     def _on_disconnection(self, mac, session):
         # On the loop thread. Readers wake to b"", and RadioLink's missed
