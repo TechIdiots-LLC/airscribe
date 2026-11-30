@@ -990,6 +990,7 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     const terms = findings.glossary;
     api.get('/admin/findings/terms', admin, answer(() => ({ terms: terms.list(), counts: terms.counts() })));
     api.post('/admin/findings/terms', admin, answer((req) => terms.add(req.body ?? {})));
+    api.delete('/admin/findings/terms', admin, answer((req) => terms.clear(req.query.status)));
     api.put('/admin/findings/terms/:id', admin, answer((req) => terms.update(Number(req.params.id), req.body ?? {})));
     api.delete('/admin/findings/terms/:id', admin, answer((req) => terms.remove(Number(req.params.id))));
     api.get('/admin/findings/terms/:id/seen', admin, answer((req) => terms.seen(Number(req.params.id))));

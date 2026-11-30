@@ -101,4 +101,12 @@ test('known, collected, guessed and rejected', { skip: !sqlite }, async () => {
   assert.deepEqual(g.importText('# Worcester\nSection 12 = involuntary psychiatric hold\nnope\n\n10-4 = understood | PD F*'), { added: 2, skipped: 1 });
   assert.match(g.exportText(), /^10-4 = understood \| PD F\*\nCode 4 = all is well \| PD F\*\nCode 4 = send help \| Fire\*\nSection 12 = involuntary psychiatric hold$/);
   assert.equal(g.counts().known, 4);
+
+  // The collected ones cleared at once; the rest kept
+  const before = g.counts();
+  assert.ok(before.candidate >= 2);
+  assert.equal(g.clear('candidate').removed, before.candidate);
+  assert.deepEqual([g.counts().candidate, g.counts().known], [0, 4]);
+  assert.equal(g.db.prepare('SELECT count(*) AS n FROM glossary_seen WHERE term_id NOT IN (SELECT id FROM glossary)').get().n, 0, 'and where they were said');
+  assert.throws(() => g.clear('known'), /collected terms or the rejected/);
 });

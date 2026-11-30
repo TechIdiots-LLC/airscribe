@@ -246,6 +246,17 @@ export class Glossary {
   }
 
   /**
+   * Delete every collected term, or every rejected one; one said again is collected afresh.
+   * @param {string} status - 'candidate' or 'rejected'.
+   * @returns {{removed: number}}
+   */
+  clear(status) {
+    if (!['candidate', 'rejected'].includes(status)) throw Object.assign(new Error('clear the collected terms or the rejected ones'), { status: 400 });
+    this.db.prepare('DELETE FROM glossary_seen WHERE term_id IN (SELECT id FROM glossary WHERE status = ?)').run(status);
+    return { removed: this.db.prepare('DELETE FROM glossary WHERE status = ?').run(status).changes };
+  }
+
+  /**
    * The known terms and guesses a transmission says, for its channel.
    * @param {string[]} texts - Its readings.
    * @param {string|null} channel - Its channel.

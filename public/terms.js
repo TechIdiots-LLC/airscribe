@@ -108,9 +108,18 @@ async function load() {
     const list = r.terms.filter((e) => e.status === status);
     if (!list.length) return '';
     const body = el('ul', { className: 'user-list' }, ...list.map(row));
-    // The long tails folded away
-    return status === 'candidate' || status === 'rejected'
-      ? el('details', {}, el('summary', {}, `${title} (${list.length})`), body)
+    // The long tails folded away, each with a way to clear it
+    const clear = { candidate: ['Delete all collected', 'Delete every term collected and not worked out yet? One said again is collected afresh.'],
+      rejected: ['Delete all rejected', 'Delete every rejected term? One said again is collected afresh, and may be guessed again.'] }[status];
+    return clear
+      ? el('details', {}, el('summary', {}, `${title} (${list.length})`),
+        el('div', { className: 'row wrap' }, el('button', {
+          className: 'link',
+          onclick: () => confirm(clear[1]) && act(async () => {
+            const { removed } = await api(`/admin/findings/terms?status=${status}`, { method: 'DELETE' });
+            return `${removed} deleted.`;
+          })(),
+        }, clear[0])), body)
       : el('div', {}, el('h5', {}, `${title} (${list.length})`), body);
   }));
 }
