@@ -5,7 +5,7 @@
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
-- Map: with Terrain on, the map opens seen from above instead of tilted; clicking Terrain on still tilts it
+- Map: Terrain no longer tilts the map, whether clicked or on opening; tilt it yourself with the compass, a right-drag, two fingers or Shift and the arrow keys
 - _...Add new stuff here..._
 
 ## 0.12.0

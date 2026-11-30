@@ -79,13 +79,12 @@ class Buttons {
 export function addControls(map, maplibregl, { overlay, mine }) {
   map.addControl(new maplibregl.FullscreenControl(), 'top-right');
 
-  // Terrain: the base map's elevation, tilted to see it when turned on (a map opened with it on stays top-down)
+  // Terrain: the base map's elevation; the view stays as it is, for the user to tilt
   const terrain = el('button', { type: 'button', className: 'map-ctl terrain', title: 'Terrain', ariaLabel: 'Terrain' });
-  const setTerrain = (on, tilt = false) => {
+  const setTerrain = (on) => {
     const dem = demOf(map.getStyle());
     if (on && dem) {
       map.setTerrain({ source: dem, exaggeration: 1 });
-      if (tilt && map.getPitch() < 20) map.easeTo({ pitch: 60 });
     } else {
       map.setTerrain(null);
     }
@@ -94,7 +93,7 @@ export function addControls(map, maplibregl, { overlay, mine }) {
   terrain.onclick = () => {
     const on = !map.getTerrain();
     keep(TERRAIN_KEY, on ? '1' : '0');
-    setTerrain(on, true);
+    setTerrain(on);
   };
   map.addControl(new Buttons(terrain), 'top-right');
 
