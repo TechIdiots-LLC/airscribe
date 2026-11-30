@@ -279,7 +279,8 @@ Beside the zoom buttons (`public/mapcontrols.js`):
 
 - **Full screen**, and the compass, which shows the tilt and turns the map back north and flat.
 - **Terrain** (the mountains), on a base map with elevation: its `terrain_source`, or another `raster-dem`
-  source. It tilts the map to 60° when it's flat. A base map with none has no Terrain button.
+  source. Turning it on tilts the map to 60° when it's flat; a map opened with it already on starts flat, seen from
+  above. A base map with none has no Terrain button.
 - **Layers** turns on and off AirScribe's channels, radios, stations, words and Findings' roads (the last three
   the same as their boxes in the tabs), and the base map's own layers in groups: labels, hillshade, colour relief,
   3D buildings, imagery, and each source drawn over the base map's own (WifiDB's access points, say).
