@@ -2,13 +2,19 @@
 
 ## master
 ### ✨ Features and improvements
+- _...Add new stuff here..._
+
+### 🐞 Bug fixes
+- _...Add new stuff here..._
+
+## 0.12.0
+### ✨ Features and improvements
 - Radios: a radio or dongle that couldn't connect says why on its card, such as the dongle being held by the TV-tuner driver
 - Admin → Findings → Plates, licenses and names: every plate, driver's license and name the model found, once, with how many calls, when and on which channels; open one for its calls and clips, or Watch it
 - Admin → Findings → Local terms: Delete all collected clears the terms not worked out yet at once, and Delete all rejected the rejected ones
 - Admin → Findings → Prompts: rewrite the instructions the model is given for each job (reading each transmission, each hour, the day's overview, local terms), with variables such as {channel}, {frequency} and {time} filled in, and Reset to default. An edited one says when AirScribe's own has changed since
 - Findings: driver's licenses read out ("Mass OLN Sierra 590-864-13") are a list of their own, Licenses, instead of being taken for plates or left in the summary
 - RTL-SDR → Controls → Other radios: the scan doesn't stay on a channel a connected handheld or scanner is hearing right now, and moves on to catch what else is active; it still records that channel if it's on its span anyway
-- _...Add new stuff here..._
 
 ### 🐞 Bug fixes
 - RTL-SDR: Connect starts a dongle plugged in here; in 0.11.0 it gave up after 10 seconds every time, waiting for a message rtl_tcp holds back
@@ -19,7 +25,6 @@
 - Findings: the model keeps the kind of call as dispatch said it ("a cardiac disorder" had become "cardiac arrest"), sums up dispatch sending units as that rather than "Engine 16 reports", and reads "Letter 26" or "Lateral 18" as a Ladder
 - Findings → Local terms: working out a term, the model is told a term may be a word misheard ("nearest Fox" is a fire alarm box), not to fall back on "all clear", and that a meaning the transmissions don't show is a low-confidence guess; it had guessed "Fox" meant all clear, with high confidence
 - whisper-server that starts and then dies says why: its exit and last lines go to the journal and onto the clip's error, instead of only "connect ECONNREFUSED"
-- _...Add new stuff here..._
 
 ## 0.11.0
 ### ✨ Features and improvements
