@@ -605,6 +605,19 @@ test('an admin rewrites a prompt, with its variables filled in, and Reset puts t
     'saving the default as it is leaves it the default');
 });
 
+test('a license read out is kept as a license, written as one, and a watch finds it', { skip: !sqlite }, async () => {
+  assert.deepEqual(tidy({ licenses: ['s 590-864-13', 'S59086413', '12'] }).licenses, ['S59086413'], 'letters and digits, once; too short dropped');
+  const { findings, say, clock } = await setUp({ answer: { summary: 'Dispatch gives the operator’s license.', licenses: ['S59086413', 'S11111111'] } });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0 });
+  findings.addWatch({ term: 's59086413' });
+  const id = say('Operator is going to be Mass OLN Sierra 590-864-13.', clock());
+  await findings.read(id);
+  const [r] = findings.results({});
+  assert.deepEqual(r.found.licenses, ['S59086413'], 'one not said is left out');
+  assert.deepEqual(r.found.unheard, [{ field: 'licenses', value: 'S11111111' }]);
+  assert.deepEqual(r.hits.map((h) => [h.term, h.field]), [['s59086413', 'licenses']]);
+});
+
 test('with the model down, the error is kept and watches still see the transcript', { skip: !sqlite }, async () => {
   const { findings, say, clock, tick } = await setUp({ fail: true });
   findings.save({ enabled: true, url: 'http://llm.invalid:11434', keepDays: 2 });

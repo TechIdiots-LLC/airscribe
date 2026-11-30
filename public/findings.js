@@ -51,7 +51,7 @@ function stateOf(s) {
 }
 
 const LABELS = {
-  addresses: 'Addresses', roads: 'Roads', plates: 'Plates', vehicles: 'Vehicles', people: 'People', units: 'Units',
+  addresses: 'Addresses', roads: 'Roads', plates: 'Plates', licenses: 'Licenses', vehicles: 'Vehicles', people: 'People', units: 'Units',
 };
 
 /** What the model found, as labelled lists, with the watched values marked. */
@@ -296,7 +296,7 @@ function leftOut(unheard) {
   ];
 }
 
-const FIELD = { addresses: 'address', roads: 'road', plates: 'plate', vehicles: 'vehicle', people: 'person', units: 'unit' };
+const FIELD = { addresses: 'address', roads: 'road', plates: 'plate', licenses: 'license', vehicles: 'vehicle', people: 'person', units: 'unit' };
 /** Corrections between findings: those a later transmission made to this one, and those this one made. */
 function corrections(r) {
   const at = (c) => `${c.channel ?? 'channel unknown'}, ${new Date(c.startedAt).toLocaleTimeString()}`;

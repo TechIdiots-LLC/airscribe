@@ -52,7 +52,9 @@ const TIMEOUT_MS = 120_000;         // a model loading onto the card for the fir
 const QUEUE_MAX = 5000;
 const SWEEP_MS = 60 * 60 * 1000;
 const LEARN_MS = 15 * 60 * 1000;     // working out local terms, when nothing is waiting to be read
-const LISTS = ['addresses', 'roads', 'plates', 'vehicles', 'people', 'units'];
+const LISTS = ['addresses', 'roads', 'plates', 'licenses', 'vehicles', 'people', 'units'];
+/** Lists of letters and digits only, written without spaces or dashes. */
+const CODED = new Set(['plates', 'licenses']);
 /** Who is talking, as the model tells it: the Map colours roads by it. */
 export const SERVICES = ['police', 'fire', 'ems', 'works', 'amateur', 'other'];
 
@@ -115,12 +117,15 @@ said. Answer with JSON:
 - plates: vehicle registration plates, letters and digits only; a spelled-out phonetic alphabet becomes letters
   ("Adam Boy Charlie 1 2 3" is "ABC123"). When plates spelled out in the transmission are listed after it, report
   them as listed; the words they were spelled with ("Sierra", "Lima") are letters, not roads or people
+- licenses: driver's licenses read out, letters and digits only ("Mass OLN Sierra 590-864-13" is "S59086413"). One
+  comes after "OLN", "operator" or "license", often with its state. A Massachusetts one is S and eight digits, or SA
+  and seven, or an older nine-digit number. A license is never a plate
 - vehicles: vehicles described ("red Honda Civic")
 - people: people named or described; not unit or badge numbers
 - units: unit, car or apparatus names ("Engine 2", "Medic 4", "Car 12")
 - corrections: when the new transmission clearly corrects a detail of an earlier finding listed, or repeats it more
   clearly (another house number, plate or street for the same thing), one entry per detail: finding (its number),
-  field (addresses, roads, plates, vehicles, people or units), was (the earlier value, exactly as listed) and now
+  field (addresses, roads, plates, licenses, vehicles, people or units), was (the earlier value, exactly as listed) and now
   (the right value). Never for a detail of another call
 - again: when a detail that matters seems misheard, so hearing the clip again could get it: "plate" (a plate only
   partly heard), "number" (a house or unit number unclear), "road" (a road's or place's name that doesn't sound
@@ -173,7 +178,9 @@ Examples (fields not shown are [] or ""):
    {"summary": "A unit asks to be put in the area."}
 6. New transmission: "Engine 3, I show you in route 1447."
    Times said in it: 1447 (2:47 PM)
-   {"summary": "Dispatch shows Engine 3 en route at 2:47 PM.", "service": "fire", "units": ["Engine 3"]}`;
+   {"summary": "Dispatch shows Engine 3 en route at 2:47 PM.", "service": "fire", "units": ["Engine 3"]}
+7. New transmission: "Operator is going to be Mass OLN Sierra 590-864-13."
+   {"summary": "Dispatch gives the operator's Mass license, S59086413.", "service": "police", "licenses": ["S59086413"]}`;
 
 // ---- Matching -------------------------------------------------------------
 
@@ -199,7 +206,7 @@ export function matchTerm(term, text, found) {
   const has = (s) => ` ${words(s)} `.includes(` ${t} `);
   if (plateLike(term)) {
     const c = compact(term);
-    for (const p of found?.plates ?? []) if (compact(p) === c) return { field: 'plates', value: p };
+    for (const field of CODED) for (const p of found?.[field] ?? []) if (compact(p) === c) return { field, value: p };
     if (compact(text).includes(c)) return { field: 'transcript', value: text };
   }
   for (const field of LISTS) for (const v of found?.[field] ?? []) if (has(v)) return { field, value: v };
@@ -264,12 +271,12 @@ export function tidy(raw) {
   for (const k of LISTS) {
     const seen = new Set();
     out[k] = (Array.isArray(o[k]) ? o[k] : [])
-      .map((v) => (k === 'plates' ? compact(v).toUpperCase() : str(v, 120)))
-      .filter((v) => v && (k !== 'plates' || (v.length >= 2 && v.length <= 10)))
+      .map((v) => (CODED.has(k) ? compact(v).toUpperCase() : str(v, 120)))
+      .filter((v) => v && (k !== 'plates' || (v.length >= 2 && v.length <= 10)) && (k !== 'licenses' || (v.length >= 5 && v.length <= 12)))
       .filter((v) => !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()))
       .slice(0, 20);
   }
-  const value = (field, v) => (field === 'plates' ? compact(v).toUpperCase() : str(v, 120));
+  const value = (field, v) => (CODED.has(field) ? compact(v).toUpperCase() : str(v, 120));
   out.corrections = (Array.isArray(o.corrections) ? o.corrections : [])
     .filter((c) => c && Number.isInteger(Number(c.finding)) && LISTS.includes(c.field))
     .map((c) => ({ finding: Number(c.finding), field: c.field, was: value(c.field, c.was), now: value(c.field, c.now) }))
@@ -1199,7 +1206,7 @@ export class Findings {
       const row = this.db.prepare("SELECT result, original FROM findings WHERE transmission_id = ? AND status = 'done'").get(c.finding);
       if (!row) continue;
       const found = JSON.parse(row.result);
-      const same = (v) => (c.field === 'plates' ? compact(v) === compact(c.was) : words(v) === words(c.was));
+      const same = (v) => (CODED.has(c.field) ? compact(v) === compact(c.was) : words(v) === words(c.was));
       const list = found[c.field] ?? [];
       const at = list.findIndex(same);
       if (at < 0) continue;

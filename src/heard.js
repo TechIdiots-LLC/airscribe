@@ -7,7 +7,7 @@
 import { readPlates, spelled } from './plates.js';
 import { DIRS, TYPES, addressRoads, base, distance, words } from './roads.js';
 
-const LISTS = ['addresses', 'roads', 'plates', 'vehicles', 'people', 'units'];
+const LISTS = ['addresses', 'roads', 'plates', 'licenses', 'vehicles', 'people', 'units'];
 const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'at', 'on', 'in', 'to', 'for', 'with', 'by', 'from', 'near', 'off',
   'corner', 'his', 'her', 'their', 'old', 'year', 'years', 'number', 'no']);
 // Words a value shares with half of what's said on a dispatch channel: they show nothing about this transmission
@@ -80,7 +80,7 @@ function enough(heard, t, { allNumbers = false } = {}) {
  * @returns {boolean}
  */
 export function heardValue(heard, field, value) {
-  if (field === 'plates') return heard.spelled.some((s) => s.includes(value.toLowerCase()));
+  if (field === 'plates' || field === 'licenses') return heard.spelled.some((s) => s.includes(value.toLowerCase()));
   if (field === 'roads') return road(heard, words(value));
   if (field === 'addresses') {
     // Each road it names, and its house number, but a named place ("Walmart on Route 20") by its name

@@ -154,6 +154,14 @@ From real traffic, a few more rules:
   or "plate" said. A unit ("A12"), an apartment ("918") or a word ("REVOKED") is taken out and shown as "Left out,
   not a plate".
 
+### Licenses read out
+
+Police read a driver's license back the way they read a plate: "Mass OLN Sierra 590-864-13" (OLN, operator's license
+number). The model put those in plates, or summed one up as "plate SA1182411". So it has a list of its own,
+**licenses**, written as letters and digits ("S59086413"). It's told what one sounds like: after "OLN", "operator" or
+"license", and in Massachusetts S and eight digits, SA and seven, or an older nine-digit number. A license must have
+been said, spelled out as a plate is, or it's taken out like any other value. Watches match it like a plate.
+
 ### What was said
 
 A small model copies details from the context it's given, however it's told not to: "So you're in route at 2043"

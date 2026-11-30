@@ -4,6 +4,7 @@
 ### ✨ Features and improvements
 - Radios: a radio or dongle that couldn't connect says why on its card, such as the dongle being held by the TV-tuner driver
 - Admin → Findings → Prompts: rewrite the instructions the model is given for each job (reading each transmission, each hour, the day's overview, local terms), with variables such as {channel}, {frequency} and {time} filled in, and Reset to default. An edited one says when AirScribe's own has changed since
+- Findings: driver's licenses read out ("Mass OLN Sierra 590-864-13") are a list of their own, Licenses, instead of being taken for plates or left in the summary
 - RTL-SDR → Controls → Other radios: the scan doesn't stay on a channel a connected handheld or scanner is hearing right now, and moves on to catch what else is active; it still records that channel if it's on its span anyway
 - _...Add new stuff here..._
 
