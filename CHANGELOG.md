@@ -3,6 +3,7 @@
 ## master
 ### ✨ Features and improvements
 - Radios: a radio or dongle that couldn't connect says why on its card, such as the dongle being held by the TV-tuner driver
+- Admin → Findings → Plates, licenses and names: every plate, driver's license and name the model found, once, with how many calls, when and on which channels; open one for its calls and clips, or Watch it
 - Admin → Findings → Local terms: Delete all collected clears the terms not worked out yet at once, and Delete all rejected the rejected ones
 - Admin → Findings → Prompts: rewrite the instructions the model is given for each job (reading each transmission, each hour, the day's overview, local terms), with variables such as {channel}, {frequency} and {time} filled in, and Reset to default. An edited one says when AirScribe's own has changed since
 - Findings: driver's licenses read out ("Mass OLN Sierra 590-864-13") are a list of their own, Licenses, instead of being taken for plates or left in the summary

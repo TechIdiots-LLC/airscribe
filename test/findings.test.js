@@ -618,6 +618,35 @@ test('a license read out is kept as a license, written as one, and a watch finds
   assert.deepEqual(r.hits.map((h) => [h.term, h.field]), [['s59086413', 'licenses']]);
 });
 
+test('plates, licenses and names are kept track of, each once, with their calls', { skip: !sqlite }, async () => {
+  const { nameLike } = await import('../src/findings.js');
+  assert.deepEqual(['John Smith', 'Ray', 'Tavis del Livera', '89-year-old female', 'the caller', 'male in his 50s', 'Unit 12', 'jim']
+    .map(nameLike), [true, true, true, false, false, false, false, false]);
+  const { findings, say, tick, clock } = await setUp({
+    answer: { summary: 'A stop.', plates: ['ABC123'], licenses: ['S59086413'], people: ['John Smith'] },
+  });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0 });
+  const said = 'Plate Alpha Bravo Charlie 1 2 3, operator John Smith, Mass OLN Sierra 590-864-13.';
+  const first = say(said, clock(), 'PD F1 East');
+  await findings.read(first);
+  tick(60_000);
+  const second = say(said, clock(), 'PD F2 West');
+  await findings.read(second);
+  findings.addWatch({ term: 'abc-123' });
+
+  const plates = findings.records({ kind: 'plates' });
+  assert.equal(plates.records.length, 1);
+  const [p] = plates.records;
+  assert.deepEqual([p.value, p.count, p.ids, p.watched], ['ABC123', 2, [second, first], true], 'newest call first');
+  assert.deepEqual(p.channels.sort(), ['PD F1 East', 'PD F2 West']);
+  assert.ok(p.last > p.first);
+  assert.deepEqual(findings.records({ kind: 'licenses' }).records.map((r) => [r.value, r.watched]), [['S59086413', false]]);
+  assert.deepEqual(findings.records({ kind: 'people' }).records.map((r) => r.value), ['John Smith']);
+  assert.equal(findings.records({ kind: 'plates', q: 'xyz' }).records.length, 0);
+  assert.equal(findings.records({ kind: 'plates', q: 'b-c 1' }).records.length, 1, 'looked for by letters and digits');
+  assert.throws(() => findings.records({ kind: 'roads' }), /plates, licenses or people/);
+});
+
 test('with the model down, the error is kept and watches still see the transcript', { skip: !sqlite }, async () => {
   const { findings, say, clock, tick } = await setUp({ fail: true });
   findings.save({ enabled: true, url: 'http://llm.invalid:11434', keepDays: 2 });
@@ -802,6 +831,7 @@ test('signed-in users read Findings, only an admin changes it, the public neithe
     assert.equal((await bob('GET', '/admin/findings/terms')).status, 403, 'nor the local terms');
     assert.equal((await bob('PUT', '/admin/findings/1/note', { note: 'x' })).status, 403, 'nor notes');
     assert.equal((await bob('GET', '/admin/findings/prompts')).status, 403, 'nor the prompts');
+    assert.equal((await bob('GET', '/admin/findings/records?kind=people')).status, 403, 'nor the plates, licenses and names');
     assert.equal((await bob('PUT', '/admin/findings/prompts/day', { text: 'x' })).status, 403);
     assert.equal((await bob('DELETE', '/admin/findings/prompts/day')).status, 403);
     assert.equal((await bob('GET', '/findings/digest')).status, 200, 'a viewer reads the day so far');
@@ -823,6 +853,8 @@ test('signed-in users read Findings, only an admin changes it, the public neithe
     assert.match(ex.body.instructions, /radio traffic/);
     assert.equal(ex.body.settings.apiKey, undefined, 'never the key');
     assert.equal((await alice('GET', '/admin/findings/export?hours=9999')).status, 400);
+    assert.deepEqual((await alice('GET', '/admin/findings/records?kind=people')).body, { kind: 'people', records: [], more: false });
+    assert.equal((await alice('GET', '/admin/findings/records?kind=roads')).status, 400);
     const day = await alice('PUT', '/admin/findings/prompts/day', { text: 'Sum up {date}.' });
     assert.equal(day.body.find((p) => p.name === 'day').text, 'Sum up {date}.');
     assert.equal((await alice('PUT', '/admin/findings/prompts/day', { text: 'On {channel}.' })).status, 400);

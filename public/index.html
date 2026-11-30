@@ -537,6 +537,17 @@
       <textarea id="gl-text" rows="6" cols="60" spellcheck="false" placeholder="Code 4 = all is well, no more help needed | PD F*"></textarea>
       <div class="row wrap"><button id="gl-import">Import these</button><a id="gl-export" href="/api/admin/findings/terms/export">Download the known terms</a></div>
     </details>
+    <h4>Plates, licenses and names</h4>
+    <p class="meta">Every plate, driver’s license and name the model found, kept as long as the findings are, with how
+      often, when and on which channels it was heard. Open one for its calls and their clips. Names are people named,
+      not described: “89-year-old female” isn’t listed. <strong>Watch</strong> adds one to the watch list.</p>
+    <div class="row wrap">
+      <select id="rc-kind"><option value="plates">Plates</option><option value="licenses">Licenses</option><option value="people">Names</option></select>
+      <input id="rc-q" size="16" placeholder="look for" spellcheck="false">
+      <button id="rc-show">Show</button>
+    </div>
+    <p class="meta" id="rc-status" role="status"></p>
+    <ul id="rc-list" class="user-list"></ul>
     <p class="meta">What it finds, and the watch list, are on the <button class="link" data-view="findings">Findings</button> tab.</p>
   </div>
 </section>

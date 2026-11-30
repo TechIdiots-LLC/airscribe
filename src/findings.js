@@ -55,6 +55,13 @@ const LEARN_MS = 15 * 60 * 1000;     // working out local terms, when nothing is
 const LISTS = ['addresses', 'roads', 'plates', 'licenses', 'vehicles', 'people', 'units'];
 /** Lists of letters and digits only, written without spaces or dashes. */
 const CODED = new Set(['plates', 'licenses']);
+/** What Admin → Findings → Plates, licenses and names keeps track of. */
+const RECORDS = ['plates', 'licenses', 'people'];
+const RECORDS_MAX = 500;
+// A person described, not named: "89-year-old female", "the caller", "male in his 50s"
+const DESCRIBED = /\d|\b(males?|females?|man|woman|men|women|boys?|girls?|child|children|kids?|juveniles?|patients?|subjects?|suspects?|callers?|drivers?|operators?|party|parties|residents?|persons?|people|individuals?|victims?|officers?|pedestrians?|occupants?|owners?|elderly|year|years|old|teens?|teenagers?|adults?|infants?|baby|unknown|someone|gentleman|lady|guy|mother|father|son|daughter|wife|husband|neighbou?rs?|friends?|staff|employees?|crew|units?|dispatch|dispatcher|control|net|station)\b/i;
+/** Whether one of the model's people is a name. */
+export const nameLike = (v) => /\b[A-Z][a-z'’-]+/.test(v) && !DESCRIBED.test(v);
 /** Who is talking, as the model tells it: the Map colours roads by it. */
 export const SERVICES = ['police', 'fire', 'ems', 'works', 'amateur', 'other'];
 
@@ -1234,6 +1241,38 @@ export class Findings {
   }
 
   // ---- Watches --------------------------------------------------------------
+
+  /**
+   * Plates, licenses or names found, each once, with how often, when and where, and the calls it was heard in;
+   * as long as the findings are kept. Most recently heard first.
+   * @param {{kind?: string, q?: string}} o - plates, licenses or people; and some of its letters to look for.
+   * @returns {{kind: string, records: object[], more: boolean}}
+   */
+  records({ kind = 'plates', q = '' } = {}) {
+    if (!RECORDS.includes(kind)) throw fail('keep track of plates, licenses or people');
+    const coded = CODED.has(kind);
+    const key = (v) => (coded ? compact(v) : words(v));
+    const want = key(String(q ?? '').slice(0, 100));
+    const watched = new Set(this.watches().map((w) => key(w.term)));
+    const rows = this.db.prepare(`
+      SELECT t.id, t.started_at AS at, t.channel_name AS channel, j.value AS v
+        FROM findings f JOIN transmissions t ON t.id = f.transmission_id, json_each(f.result, ?) j
+       WHERE f.status = 'done' AND j.type = 'text' ORDER BY t.started_at DESC`).all(`$.${kind}`);
+    const out = new Map();
+    for (const r of rows) {
+      const v = r.v.trim();
+      const k = key(v);
+      if (!k || (want && !k.includes(want)) || (kind === 'people' && !nameLike(v))) continue;
+      let e = out.get(k);
+      if (!e) out.set(k, (e = { value: v, count: 0, first: r.at, last: r.at, channels: new Set(), ids: [], watched: watched.has(k) }));
+      e.count++;
+      e.first = r.at;
+      e.channels.add(r.channel ?? 'channel unknown');
+      if (e.ids.length < 100) e.ids.push(r.id);
+    }
+    const records = [...out.values()].slice(0, RECORDS_MAX).map((e) => ({ ...e, channels: [...e.channels] }));
+    return { kind, records, more: out.size > RECORDS_MAX };
+  }
 
   watches() {
     return this.db.prepare(`SELECT w.id, w.term, w.note, w.created_at,

@@ -196,7 +196,66 @@ async function load() {
   } catch (e) {
     sayIn('fd-prompts-status', e.message, true);
   }
+  loadRecords();
 }
+
+// ---- Plates, licenses and names -------------------------------------------------
+
+const RECORD_NAMES = { plates: ['plate', 'plates'], licenses: ['license', 'licenses'], people: ['name', 'names'] };
+
+async function loadRecords() {
+  const kind = $('rc-kind').value;
+  try {
+    const r = await api(`/admin/findings/records?kind=${kind}&q=${encodeURIComponent($('rc-q').value.trim())}`);
+    const [one, many] = RECORD_NAMES[kind];
+    sayIn('rc-status', r.records.length
+      ? `${r.more ? 'The latest ' : ''}${r.records.length} ${r.records.length === 1 ? one : many}, most recently heard first.`
+      : `No ${many} found${$('rc-q').value.trim() ? ' like that' : ' yet'}.`);
+    $('rc-list').replaceChildren(...r.records.map(recordRow));
+  } catch (e) {
+    sayIn('rc-status', e.message, true);
+  }
+}
+
+/** One plate, license or name: how often and where, its calls on a click, and a watch. */
+function recordRow(e) {
+  const list = el('ul', { className: 'user-list dg-findings', hidden: true });
+  const open = el('button', {
+    className: 'link',
+    onclick: async () => {
+      list.hidden = !list.hidden;
+      if (list.hidden || list.dataset.loaded) return;
+      list.dataset.loaded = '1';
+      try {
+        const rows = await api(`/admin/findings/results?ids=${e.ids.join(',')}&limit=100`);
+        list.replaceChildren(...(rows.length ? rows.map(resultRow) : [el('li', { className: 'meta' }, 'Those findings are gone.')]));
+      } catch (err) {
+        list.replaceChildren(el('li', { className: 'error' }, err.message));
+      }
+    },
+  }, `${e.count} call${e.count === 1 ? '' : 's'}`);
+  const watch = e.watched ? el('span', { className: 'pill' }, 'watched') : el('button', {
+    className: 'link',
+    onclick: async () => {
+      try {
+        await api('/admin/findings/watches', { method: 'POST', body: { term: e.value } });
+        await loadRecords();
+        loadWatches().catch(() => {});
+      } catch (err) {
+        sayIn('rc-status', err.message, true);
+      }
+    },
+  }, 'Watch');
+  const at = (t) => new Date(t).toLocaleString();
+  return el('li', {},
+    el('div', { className: 'radio-head' }, el('strong', {}, e.value), open, watch),
+    el('div', { className: 'meta' }, `last heard ${at(e.last)}${e.count > 1 ? `, first ${at(e.first)}` : ''} · ${e.channels.join(', ')}`),
+    list);
+}
+
+$('rc-show').onclick = loadRecords;
+$('rc-kind').onchange = loadRecords;
+$('rc-q').onkeydown = (ev) => { if (ev.key === 'Enter') loadRecords(); };
 
 // ---- Prompts --------------------------------------------------------------------
 

@@ -419,6 +419,16 @@ and its clip; a search finds it by those words too. While the tab is open, a new
 seconds, even after **More**. The whole list is reloaded every 30 seconds, so corrections to older rows show, except after
 **More** or while one of its clips is playing.
 
+### Plates, licenses and names
+
+**Admin → Findings → Plates, licenses and names** lists each plate, driver's license and name the model found, once,
+however often it was heard: how many calls, when it was first and last heard, and on which channels. Opening one
+lists its calls, with their transcripts and clips; **Watch** adds it to the watch list. It reads the findings kept,
+so an entry goes when its findings do (Keep for … days). Plates and licenses are matched by their letters and digits,
+names by their words. A name is a person named: the model's people that only describe someone ("89-year-old
+female", "the caller", anything with a number) aren't listed. Only admins see it; up to the 500 most recently heard
+are shown, and **look for** narrows them to those with some letters.
+
 ### Sharing what it did
 
 To look into what the model gets wrong, an admin can download what it was given and what came of it: **Export the
@@ -457,6 +467,7 @@ The same, for scripts. Reading takes any signed-in user's token or session; the 
 | `POST /api/admin/findings/backfill` | `{hours}`: read the transmissions of the last `hours` |
 | `GET /api/admin/findings/results` | `?q=&hits=1&before=&limit=&ids=`: findings, newest first; `ids` for those listed |
 | `GET`, `POST /api/admin/findings/watches`; `DELETE …/watches/:id` | the watch list |
+| `GET /api/admin/findings/records` | `?kind=plates\|licenses\|people&q=`: each found once, with `count`, `first`, `last`, `channels`, its transmissions' `ids` (up to 100) and whether it's `watched`; `more` when there were over 500 |
 | `GET`, `POST /api/admin/findings/terms`; `PUT`, `DELETE …/terms/:id` | local terms, and their counts; `{term, meaning, channels}`; `{meaning, channels, status}` |
 | `DELETE /api/admin/findings/terms?status=` | `candidate` or `rejected`: delete every term collected, or rejected |
 | `GET /api/findings/digest` | `?day=&radio=&channel=`: the day so far, its overview and items by hour |
