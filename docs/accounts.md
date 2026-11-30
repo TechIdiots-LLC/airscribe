@@ -8,11 +8,23 @@ password and a role.
 | viewer | read and listen to everything, unpublished transmissions included, and change nothing |
 | admin | everything: controlling the radios, deleting, and Admin (settings), each behind two-step verification ([two-step.md](two-step.md)) |
 
+Admin is in tabs, and opens on the one chosen last (it follows the account):
+
+| Tab | Holds |
+| --- | --- |
+| Accounts | Users and invites, This server, Sign-in providers |
+| Server | Updates, Storage |
+| Channel lookups | RadioReference, Uniden's database ([radioreference.md](radioreference.md)) |
+| Findings | The model's server, what goes with each transmission, Prompts ([findings.md](findings.md)) |
+| Roads | Roads, places and addresses for Findings |
+| Local terms | What codes and words mean here |
+| Plates, names & BOLOs | Plates, licenses and names found; BOLOs |
+
 ## The first account
 
 A new install has one way in: the password in the settings file
 (`auth.passwordHash`; a new Proxmox container leaves it in
-`/root/airscribe-first-login.txt`). Sign in with it, open **Admin → Users**, and
+`/root/airscribe-first-login.txt`). Sign in with it, open **Admin → Accounts → Users**, and
 add an account for yourself as an admin, or make yourself an invite. The
 settings file's password keeps working beside accounts, as the node's own admin
 with no account of its own. That makes it the way back in if every admin account
@@ -28,7 +40,7 @@ API tokens (`auth.tokens`) are unchanged: they're for scripts, and an
 
 ## Invites
 
-**Admin → Users → Invite someone** makes a link that makes one account, as a
+**Admin → Accounts → Users → Invite someone** makes a link that makes one account, as a
 viewer or an admin, for 1 to 30 days (7 by default). Send it to the person: they
 open it, choose a username and a password, and they're signed in. The link works
 once and is shown only when it's made: AirScribe keeps only its SHA-256, so the
@@ -36,7 +48,7 @@ database alone can't be used to join. Invites not yet used can be taken back.
 The invite is after the `#` in the link, so it doesn't reach a web server's
 logs.
 
-## Admin → Users
+## Admin → Accounts → Users
 
 Each account's role can be changed, its password set, its browsers signed out,
 and the account turned off (it's signed out at once and can't sign in until it's

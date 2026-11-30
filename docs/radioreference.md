@@ -21,7 +21,7 @@ as placing a channel by hand is. Either database is enough.
 
 ## Setting it up
 
-In **Admin → RadioReference**, enter the username, password, app key and ZIP
+In **Admin → Channel lookups → RadioReference**, enter the username, password, app key and ZIP
 code and press **Save**; AirScribe signs in straight away and says until when
 the account is Premium, and which town the ZIP code is. **Test** does that again
 later. The password and key are kept in AirScribe's database (as Admin's other
@@ -60,7 +60,7 @@ BCD436HP, BCD536HP), with RadioReference or without it. It gives each
 conventional frequency's group a place and range, and each talkgroup's group,
 or its system's sites. No account is needed: it comes off the scanner's SD card.
 
-**Importing it.** In **Admin → Uniden's database**:
+**Importing it.** In **Admin → Channel lookups → Uniden's database**:
 
 1. Get the `BCDx36HP/HPDB` folder from the SD card: the scanner in mass storage
    mode, or the card in a reader. Sentinel writes the same folder when it

@@ -1,6 +1,6 @@
 # Updating AirScribe
 
-**Admin → Updates** shows the version running, any newer release with its notes, and an **Update to …** button. It
+**Admin → Server → Updates** shows the version running, any newer release with its notes, and an **Update to …** button. It
 works for installs from the `.deb`, which includes the Proxmox template. An install from a git checkout is updated
 as it was installed (`git pull`, `npm ci`).
 
@@ -9,7 +9,7 @@ looks for new releases a minute after it starts, every 12 hours after that, and 
 Settings, radios, transcripts and clips are kept. The server restarts, so the radios disconnect and reconnect, and
 whatever is transmitted in that minute or so is missed.
 
-The first release with Admin → Updates has to be installed by hand ([Proxmox](proxmox.md#updating)). After that,
+The first release with Admin → Server → Updates has to be installed by hand ([Proxmox](proxmox.md#updating)). After that,
 Admin can update it.
 
 ## What happens

@@ -6,7 +6,7 @@
 // hand, or with Find, which looks its frequency up in RadioReference.
 // MapLibre (public/vendor, through the import map in index.html) is imported
 // only when the view is first opened.
-import { showView } from './views.js';
+import { showAdminTab, showView } from './views.js';
 import { keep } from './prefs.js';
 import { Overlay } from './overlay.js';
 import { addControls } from './mapcontrols.js';
@@ -650,7 +650,10 @@ $('map-ch-remove-all').onclick = async () => {
   await loadChannels(false);
 };
 
-$('map-find-admin').onclick = () => showView('admin');
+$('map-find-admin').onclick = () => {
+  showView('admin');
+  showAdminTab('lookups');
+};
 $('map-find-all').onclick = () => findAll();
 
 /** The next click on the map puts this channel there; asked again, or Esc, cancels. */

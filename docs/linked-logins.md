@@ -26,7 +26,7 @@ can't sign in with a linked one either.
 
 ## For admins
 
-**Admin → Sign-in providers.** For each provider:
+**Admin → Accounts → Sign-in providers.** For each provider:
 
 1. Make an OAuth app (a "client") in the provider's console; the page links to
    it.
@@ -51,7 +51,7 @@ registered with it, so a wrong one fails at the provider, with its own error.
 **A privacy policy and terms.** Every AirScribe serves both, readable signed
 out, at `https://<this server's address>/privacy.html` and `/terms.html`, linked
 from the sign-in page. Give them to a provider that asks, as Google's
-Branding page does before an app leaves Testing. **Admin → This server** names
+Branding page does before an app leaves Testing. **Admin → Accounts → This server** names
 who runs it and how to reach them, and both pages say so; left blank, they
 send people to whoever invited them. Every page's footer links them, with
 AirScribe's version for those signed in.

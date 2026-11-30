@@ -277,7 +277,7 @@ Notes go with the finding: deleted when it is, and in the export.
 ### Local terms
 
 Radio has its own words, and every area its own: "Code 5", "Q5 statements", "a Section 12 up to UMass". A model
-that doesn't know them guesses, or quotes them back. **Admin → Findings → Local terms** says what they mean here.
+that doesn't know them guesses, or quotes them back. **Admin → Local terms** says what they mean here.
 When a transmission says one, the model gets it after the transmission ("Local terms said in it: Code 4: all is
 well"), and is told to use it to understand and sum up. It's also told that a number is a code only where it's said
 as one, never a house or apartment number. Only the terms said are sent, so a long list doesn't make every prompt
@@ -422,7 +422,7 @@ seconds, even after **More**. The whole list is reloaded every 30 seconds, so co
 
 ### Plates, licenses and names
 
-**Admin → Findings → Plates, licenses and names** lists each plate, driver's license and name the model found, once,
+**Admin → Plates, names & BOLOs → Plates, licenses and names** lists each plate, driver's license and name the model found, once,
 however often it was heard: how many calls, when it was first and last heard, and on which channels. Opening one
 lists its calls, with their transcripts and clips; **Watch** adds it to the watch list. It reads the findings kept,
 so an entry goes when its findings do (Keep for … days). Plates and licenses are matched by their letters and digits,
@@ -452,7 +452,7 @@ for a stolen or wanted vehicle or a missing or wanted person), the model says wh
   }
   ```
 
-**Admin → Findings → BOLOs** lists them, newest first: what to look for, when and on which channel, its plates
+**Admin → Plates, names & BOLOs → BOLOs** lists them, newest first: what to look for, when and on which channel, its plates
 with their watches, **the call** (its transcript and clip), and the calls that found one of its plates later.
 **Watch** beside a plate, or adding the same plate on the watch list, keeps it watched for good. **look for**
 narrows the list by words or some of a plate. A BOLO goes when its finding does (Keep for … days).
@@ -512,7 +512,7 @@ The same, for scripts. Reading takes any signed-in user's token or session; the 
 
 ## Roads
 
-With the roads around the channels in **Admin → Findings → Roads**, Findings does two more things:
+With the roads around the channels in **Admin → Roads**, Findings does two more things:
 
 - **The model is told the roads near the channel** whose names sound like something said. "Pheasant Street" in the
   transcript, with Pleasant Street a mile from the channel, is given to the model as Pleasant Street, and it writes

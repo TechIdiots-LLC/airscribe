@@ -1,6 +1,8 @@
 // Which page is showing: the feed, Insights, the Map, Packets, Admin or one's account,
 // one at a time. A module of its own so every script shares the one switch.
 // The page is kept in the address (#/map, #/admin, ...) so a reload stays on it and Back goes to the last one.
+import { keep, recall } from './prefs.js';
+
 const VIEWS = ['main', 'insights', 'mapview', 'packets', 'findings', 'admin', 'account'];
 const HASH = { main: '', mapview: 'map' };
 
@@ -43,6 +45,27 @@ export function showView(name, history = 'push') {
   }
   document.dispatchEvent(new CustomEvent('airscribe:view', { detail: name }));
 }
+
+const ADMIN_TAB_KEY = 'airscribe.admin.tab';
+
+/**
+ * Show one of Admin's tabs: its panels, the others hidden; remembered with the account.
+ * @param {string} [name] - accounts, server, lookups, findings, roads, terms or records; the last one chosen if none.
+ */
+export function showAdminTab(name) {
+  const tabs = [...document.querySelectorAll('#admin-tabs [data-admin-tab]')].map((b) => b.dataset.adminTab);
+  const tab = tabs.includes(name) ? name : tabs.includes(recall(ADMIN_TAB_KEY, '')) ? recall(ADMIN_TAB_KEY, '') : tabs[0];
+  if (name) keep(ADMIN_TAB_KEY, tab);
+  for (const e of document.querySelectorAll('#admin [data-admin-tab]')) {
+    if (e.tagName === 'BUTTON') e.classList.toggle('active', e.dataset.adminTab === tab);
+    else e.hidden = e.dataset.adminTab !== tab;
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('#admin-tabs [data-admin-tab]');
+  if (b) showAdminTab(b.dataset.adminTab);
+});
+showAdminTab();
 
 /** @returns {string} The view showing now. */
 export const currentView = () => VIEWS.find((v) => document.getElementById(v)?.hidden === false) ?? 'main';

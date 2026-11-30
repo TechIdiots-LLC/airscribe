@@ -70,7 +70,7 @@ The other kind can be added afterwards. Adding or removing a passkey, turning
 the authenticator off, or making new recovery codes needs a check within the
 last 10 minutes. Removing the last way to verify turns two-step off.
 
-**Admin → Users → Reset two-step** clears another account's passkeys,
+**Admin → Accounts → Users → Reset two-step** clears another account's passkeys,
 authenticator, recovery codes and remembered browsers, for someone who lost
 them all. They set it up again.
 

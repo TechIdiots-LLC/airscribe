@@ -164,6 +164,7 @@ table.slots td.heard { font-variant-numeric: tabular-nums; cursor: help; }
 #map-side .map-head select { min-width: 0; max-width: 45%; }
 .tabs { display: flex; gap: 4px; }
 .tabs button.active { border-color: var(--accent); color: var(--accent); }
+#admin-tabs { flex-wrap: wrap; margin-bottom: 16px; }
 .map-tab { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #map-tab-ch { overflow-y: auto; }
 .map-tx { flex: 1; min-height: 0; overflow-y: auto; }

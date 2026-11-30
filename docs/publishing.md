@@ -19,7 +19,7 @@ What exists, and what doesn't yet:
 | The public view and API (`/api/public/...`) | built: what a visitor who isn't signed in sees, on the one address below |
 | The podcast feed | not built |
 | Grouping by channel, combining nodes, the word cloud, subscribing | not built |
-| Retention | Admin → Storage deletes by age, by hand or every day; not the size-based rules below |
+| Retention | Admin → Server → Storage deletes by age, by hand or every day; not the size-based rules below |
 
 ## One address
 

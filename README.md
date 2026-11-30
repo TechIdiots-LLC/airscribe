@@ -27,7 +27,7 @@ npm run simulate        # fake radio + mock transcriber, no hardware needed
 | Intel GPU transcription through OpenVINO or whisper.cpp's Vulkan backend | OpenVINO working on an Arc A750 from a Proxmox container; whisper.cpp with Vulkan not yet run on a GPU |
 | Proxmox LXC template and .deb, built and boot-tested by GitLab CI | working |
 | Radios from an LXC container: the `bumble` backend, a USB dongle without the system's Bluetooth | working: in an unprivileged Proxmox container it connected to a real UV-Pro and recorded its transmissions, see [docs/proxmox.md](docs/proxmox.md) |
-| Admin → Updates: install a newer release from the browser | working against local releases; see [docs/updating.md](docs/updating.md) |
+| Admin → Server → Updates: install a newer release from the browser | working against local releases; see [docs/updating.md](docs/updating.md) |
 | Radio registry, keyed by MAC, HTCommander model table | working |
 | Python sidecar protocol + simulator | working, tested end to end |
 | Real radio link (BlueZ RFCOMM control + SBC audio) | working — connects, decodes audio and disconnects cleanly against a real UV-Pro |

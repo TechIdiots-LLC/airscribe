@@ -2,7 +2,8 @@
 
 ## master
 ### ✨ Features and improvements
-- Admin → Findings → BOLOs: every call asking units to be on the lookout, with what to look for, the call itself, and later calls that ran or spotted its plate. A BOLO's plates are watched for a day, so a sighting comes to the webhook, and the BOLO itself is posted there too
+- Admin is in tabs: Accounts, Server, Channel lookups, Findings, Roads, Local terms, and Plates, names & BOLOs; it opens on the last one chosen
+- Admin → Plates, names & BOLOs → BOLOs: every call asking units to be on the lookout, with what to look for, the call itself, and later calls that ran or spotted its plate. A BOLO's plates are watched for a day, so a sighting comes to the webhook, and the BOLO itself is posted there too
 - Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
 - _...Add new stuff here..._
 

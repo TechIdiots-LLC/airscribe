@@ -50,7 +50,7 @@ list, to write again.
 
 ## From Uniden's database
 
-With Uniden's database imported (Admin → Uniden's database, the SDS150's HPDB),
+With Uniden's database imported (Admin → Channel lookups → Uniden's database, the SDS150's HPDB),
 **Add channels… → From Uniden's database** lists the conventional frequencies it
 has within 5 to 100 miles of home that the radio can receive (the airband in AM,
 136–174 and 400–520 MHz), nearest first: the name, its group and county, the

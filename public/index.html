@@ -331,7 +331,16 @@
 </section>
 <section id="admin" hidden>
   <div class="row"><h2>Admin</h2></div>
-  <div class="panel">
+  <nav class="tabs" id="admin-tabs">
+    <button data-admin-tab="accounts">Accounts</button>
+    <button data-admin-tab="server">Server</button>
+    <button data-admin-tab="lookups">Channel lookups</button>
+    <button data-admin-tab="findings">Findings</button>
+    <button data-admin-tab="roads">Roads</button>
+    <button data-admin-tab="terms">Local terms</button>
+    <button data-admin-tab="records">Plates, names &amp; BOLOs</button>
+  </nav>
+  <div class="panel" data-admin-tab="accounts">
     <div class="row"><h3>Users</h3></div>
     <div id="users-about"></div>
     <ul id="users" class="user-list"></ul>
@@ -355,7 +364,7 @@
     </div>
     <p class="meta" id="users-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="accounts">
     <div class="row"><h3>This server</h3></div>
     <p class="meta">Who runs it, named in the <a href="privacy.html">privacy policy</a> and <a href="terms.html">terms</a>,
       and how people reach you about them. Anyone can read these pages, signed in or not.</p>
@@ -366,7 +375,7 @@
     </div>
     <p class="meta" id="about-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="accounts">
     <div class="row"><h3>Sign-in providers</h3></div>
     <p class="meta">People can sign in with Google, GitHub, Discord or Facebook once they’ve linked it under their
       account. For each provider: make an OAuth app in its console, give it the redirect URI shown here exactly, and
@@ -380,11 +389,11 @@
     <div class="row"><button id="logins-save">Save</button></div>
     <p class="meta" id="logins-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="server">
     <div class="row"><h3>Updates</h3><button id="updates-check">Check now</button></div>
     <div id="updates"><p class="meta">Loading…</p></div>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="server">
     <div class="row"><h3>Storage</h3></div>
     <div id="storage-summary"><p class="meta">Loading…</p></div>
     <h4>Delete transmissions</h4>
@@ -401,7 +410,7 @@
     </div>
     <p class="meta" id="keep-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="lookups">
     <div class="row"><h3>RadioReference</h3></div>
     <p class="meta">For the Map’s <strong>Find</strong>: a channel’s frequency is looked up in RadioReference, in the
       county of the ZIP code here (the state’s, if the county has nothing), and so is where the FCC licence for it
@@ -421,7 +430,7 @@
     </div>
     <p class="meta" id="rr-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="lookups">
     <div class="row"><h3>Uniden’s database</h3></div>
     <p class="meta">Also for the Map’s <strong>Find</strong>, with RadioReference or without it: the database the SDS100,
       SDS150, SDS200 and BCDx36HP scanners carry, which gives each frequency and talkgroup a place and a range. Choose
@@ -442,7 +451,7 @@
     </div>
     <p class="meta" id="ud-status"></p>
   </div>
-  <div class="panel">
+  <div class="panel" data-admin-tab="findings">
     <div class="row"><h3>Findings</h3><button id="fd-refresh">Refresh</button></div>
     <p class="meta">A language model reads each transcript, with the channel’s last few minutes, and picks out the
       addresses, roads, plates, vehicles, people and units mentioned, the kind of call and a one-line summary. It runs
@@ -493,7 +502,9 @@
       new one.</p>
     <div id="fd-prompts"></div>
     <p class="meta" id="fd-prompts-status" role="status"></p>
-    <h4>Roads</h4>
+  </div>
+  <div class="panel" data-admin-tab="roads">
+    <div class="row"><h3>Roads</h3></div>
     <p class="meta">The roads, towns, named places (businesses, schools) and addresses around the channels, from
       OpenStreetMap. With each transmission, the model is given those near its channel whose names sound like
       something said, so a road or place speech recognition misheard comes back as the one that’s there, and the
@@ -516,7 +527,9 @@
         placeholder="https://download.geofabrik.de/…-latest.osm.pbf"></label>
       <button id="fd-roads-extract" title="Downloads it to the server and cuts the area around the channels out with osmium: roads, towns, places and addresses">Download and read</button>
     </div>
-    <h4>Local terms</h4>
+  </div>
+  <div class="panel" data-admin-tab="terms">
+    <div class="row"><h3>Local terms</h3></div>
     <p class="meta">What codes and words mean on these channels (“Code 4”, “Q5”, “Section 12”). When a transmission
       says one, the model is told what it means. <strong>Known</strong> terms are yours. Codes said on the air, and
       words the model didn’t know, are collected; once one has been said a few times, the model works out what it
@@ -537,7 +550,9 @@
       <textarea id="gl-text" rows="6" cols="60" spellcheck="false" placeholder="Code 4 = all is well, no more help needed | PD F*"></textarea>
       <div class="row wrap"><button id="gl-import">Import these</button><a id="gl-export" href="/api/admin/findings/terms/export">Download the known terms</a></div>
     </details>
-    <h4>Plates, licenses and names</h4>
+  </div>
+  <div class="panel" data-admin-tab="records">
+    <div class="row"><h3>Plates, licenses and names</h3></div>
     <p class="meta">Every plate, driver’s license and name the model found, kept as long as the findings are, with how
       often, when and on which channels it was heard. Open one for its calls and their clips. Names are people named,
       not described: “89-year-old female” isn’t listed. <strong>Watch</strong> adds one to the watch list.</p>
@@ -548,7 +563,9 @@
     </div>
     <p class="meta" id="rc-status" role="status"></p>
     <ul id="rc-list" class="user-list"></ul>
-    <h4>BOLOs</h4>
+  </div>
+  <div class="panel" data-admin-tab="records">
+    <div class="row"><h3>BOLOs</h3></div>
     <p class="meta">Each call asking units to be on the lookout (a BOLO, an attempt to locate, a stolen car), with what
       to look for. Its plates are watched for a day, so a later call that runs or spots one is a watch match, posted to
       the webhook; the BOLO itself is posted too. <strong>Watch</strong> keeps a plate watched for good.</p>
@@ -649,7 +666,7 @@
       <p class="credit">Data courtesy of <a href="https://www.radioreference.com" target="_blank" rel="noopener">RadioReference.com</a></p>
     </div>
     <p id="add-near-off" class="meta" hidden>Stations near you come from RadioReference: set it up in
-      Admin → RadioReference first.</p>
+      Admin → Channel lookups → RadioReference first.</p>
     <div id="add-db" hidden>
       <h3>From Uniden’s database</h3>
       <p class="meta">The conventional frequencies the scanner’s database lists near you, nearest first, of the
@@ -670,7 +687,7 @@
       <ul id="db-list" class="st-freqs ham-list"></ul>
       <button id="db-more" hidden>Show more</button>
     </div>
-    <p id="add-db-off" class="meta" hidden>Import Uniden’s database in Admin → Uniden’s database first.</p>
+    <p id="add-db-off" class="meta" hidden>Import Uniden’s database in Admin → Channel lookups → Uniden’s database first.</p>
     <div id="add-hand" hidden></div>
   </section>
   <section id="ch-trial" class="stations" hidden>
@@ -711,7 +728,7 @@
         <button id="tr-forget" class="link">Forget them all, to try again</button>
       </div>
     </div>
-    <p id="tr-off" class="meta" hidden>Import Uniden’s database in Admin → Uniden’s database first.</p>
+    <p id="tr-off" class="meta" hidden>Import Uniden’s database in Admin → Channel lookups → Uniden’s database first.</p>
   </section>
   <div id="ch-pending" class="pending" hidden>
     <span id="ch-pending-text"></span>

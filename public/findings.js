@@ -40,6 +40,8 @@ function sayIn(id, text, error) {
 }
 /** Admin → Findings' status line. */
 const say = (text, error = false) => sayIn('fd-status', text, error);
+/** Admin → Roads'. */
+const roadsSay = (text, error = false) => sayIn('fd-roads-status', text, error);
 /** The Findings tab's. */
 const tabSay = (text, error = false) => sayIn('fd-tab-status', text, error);
 
@@ -124,7 +126,7 @@ function renderRoads(r) {
   roadsReady = Boolean(r.ways || r.places || r.addresses);
   if (r.extractUrl && !$('fd-roads-extract-url').value) $('fd-roads-extract-url').value = r.extractUrl;
   clearTimeout(roadsTimer);
-  if (r.busy) roadsTimer = setTimeout(() => api('/admin/findings/roads').then(renderRoads, (e) => say(e.message, true)), 2000);
+  if (r.busy) roadsTimer = setTimeout(() => api('/admin/findings/roads').then(renderRoads, (e) => roadsSay(e.message, true)), 2000);
 }
 
 $('fd-roads-tiles').onclick = async () => {
@@ -132,7 +134,7 @@ $('fd-roads-tiles').onclick = async () => {
     await api('/admin/findings/roads/tiles', { method: 'POST', body: { km: Number($('fd-roads-km').value) } });
     renderRoads(await api('/admin/findings/roads'));
   } catch (e) {
-    say(e.message, true);
+    roadsSay(e.message, true);
   }
 };
 
@@ -141,7 +143,7 @@ $('fd-roads-fetch').onclick = async () => {
     await api('/admin/findings/roads/fetch', { method: 'POST', body: { km: Number($('fd-roads-km').value) } });
     renderRoads(await api('/admin/findings/roads'));
   } catch (e) {
-    say(e.message, true);
+    roadsSay(e.message, true);
   }
 };
 
@@ -151,7 +153,7 @@ $('fd-roads-extract').onclick = async () => {
       body: { url: $('fd-roads-extract-url').value.trim(), km: Number($('fd-roads-km').value) } });
     renderRoads(await api('/admin/findings/roads'));
   } catch (e) {
-    say(e.message, true);
+    roadsSay(e.message, true);
   }
 };
 
@@ -172,7 +174,7 @@ $('fd-roads-file').onchange = async () => {
     renderRoads(body);
   } catch (e) {
     renderRoads(await api('/admin/findings/roads').catch(() => null));
-    say(`Importing ${file.name}: ${e.message}`, true);
+    roadsSay(`Importing ${file.name}: ${e.message}`, true);
   }
 };
 
@@ -181,7 +183,7 @@ $('fd-roads-clear').onclick = async () => {
   try {
     renderRoads(await api('/admin/findings/roads', { method: 'DELETE' }));
   } catch (e) {
-    say(e.message, true);
+    roadsSay(e.message, true);
   }
 };
 
