@@ -2,6 +2,7 @@
 
 ## master
 ### ✨ Features and improvements
+- Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

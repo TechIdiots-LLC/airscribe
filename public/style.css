@@ -418,7 +418,6 @@ table.slots td.num.bad { color: var(--bad); }
 /* The map's Terrain and Layers buttons (mapcontrols.js), drawn as MapLibre's own are, and the Layers panel */
 .maplibregl-ctrl button.map-ctl { background-repeat: no-repeat; background-position: center; background-size: 19px; }
 .maplibregl-ctrl button.map-ctl.on { background-color: #cfe1ff; }
-.maplibregl-ctrl button.map-ctl.terrain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M2 20 9 8l4 6 3-4 6 10z'/%3E%3C/svg%3E"); }
 .maplibregl-ctrl button.map-ctl.layers { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5z'/%3E%3Cpath d='m3 13 9 5 9-5'/%3E%3C/svg%3E"); }
 .maplibregl-ctrl-group { position: relative; }
 .map-layers { position: absolute; top: 0; right: calc(100% + 6px); width: max-content; max-width: 240px; max-height: 60vh;

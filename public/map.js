@@ -110,7 +110,6 @@ async function open() {
     });
     // A base map chosen again starts without them: drawn again once it's in
     map.on('style.load', () => { regroup(); drawRadios(); drawStations(); });
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     addControls(map, maplibregl, { overlay, mine: [
       { name: 'Channels', layer: 'channels' },
       { name: 'Radios', layer: 'radios' },

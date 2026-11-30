@@ -9,6 +9,7 @@ const SYNCED = new Set([
   'airscribe.map.radio', 'airscribe.map.inView', 'airscribe.map.hideSilent', 'airscribe.map.words', 'airscribe.map.tab',
   'airscribe.map.stations', 'airscribe.map.stationHours', 'airscribe.map.roads', 'airscribe.map.roadsHours',
   'airscribe.uniden.states', 'airscribe.channels.services', 'airscribe.map.terrain', 'airscribe.map.layersHidden',
+  'airscribe.map.globe',
 ]);
 const SAVE_MS = 800;
 

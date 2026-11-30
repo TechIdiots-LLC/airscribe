@@ -275,19 +275,20 @@ for one source.
 - Choosing another base map drops what was added to the old one; the layers are added to the new one when it loads.
   Findings' roads go under them.
 
-Beside the zoom buttons (`public/mapcontrols.js`):
+On the right, top to bottom: Full screen, Globe, Terrain, zoom and the compass, then Layers (`public/mapcontrols.js`):
 
 - **Full screen**, and the compass, which shows the tilt and turns the map back north and flat. Drag the compass up
   or down to tilt, or right-drag the map (Ctrl-drag on a Mac), drag two fingers up or down, or Shift and the up and
   down arrow keys.
+- **Globe** draws the map as a globe instead of flat. Until it's clicked, the map is as the base map's style has it.
 - **Terrain** (the mountains), on a base map with elevation: its `terrain_source`, or another `raster-dem`
   source. It leaves the view as it is: tilt the map to see the mountains. A base map with none has no Terrain button.
 - **Layers** turns on and off AirScribe's channels, radios, stations, words and Findings' roads (the last three
   the same as their boxes in the tabs), and the base map's own layers in groups: labels, hillshade, colour relief,
   3D buildings, imagery, and each source drawn over the base map's own (WifiDB's access points, say).
 
-Terrain and the layers turned off follow the account (`airscribe.map.terrain`, `airscribe.map.layersHidden`), and
-hold when another base map is chosen.
+Globe, Terrain and the layers turned off follow the account (`airscribe.map.globe`, `airscribe.map.terrain`,
+`airscribe.map.layersHidden`), and hold when another base map is chosen.
 
 ## API
 

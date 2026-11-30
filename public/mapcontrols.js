@@ -1,10 +1,11 @@
-// The map's own controls besides zoom: full screen, terrain where the base map has elevation, and a Layers panel
+// The map's own controls besides zoom: full screen, globe, terrain where the base map has elevation, and a Layers panel
 // to turn AirScribe's layers and the base map's (labels, hillshade, an overlay's source) on and off. What's chosen
 // follows the account (prefs.js). See docs/channels.md#the-map.
 
 import { keep } from './prefs.js';
 
 const TERRAIN_KEY = 'airscribe.map.terrain';
+const GLOBE_KEY = 'airscribe.map.globe';
 const HIDDEN_KEY = 'airscribe.map.layersHidden';
 const TYPES = {
   symbol: 'Labels', hillshade: 'Hillshade', 'color-relief': 'Colour relief', 'fill-extrusion': '3D buildings', raster: 'Imagery',
@@ -79,8 +80,25 @@ class Buttons {
 export function addControls(map, maplibregl, { overlay, mine }) {
   map.addControl(new maplibregl.FullscreenControl(), 'top-right');
 
+  // Globe, Terrain, then zoom and compass, as MapLibre's own; theirs don't remember, nor follow a new base map
+  const stock = (kind, title) => el('button', { type: 'button', className: `maplibregl-ctrl-${kind}`, title, ariaLabel: title },
+    el('span', { className: 'maplibregl-ctrl-icon', ariaHidden: 'true' }));
+
+  // Globe: the whole map as a globe instead of flat; until chosen, as the base map has it
+  const globe = stock('globe', 'Globe');
+  const setGlobe = (on) => {
+    map.setProjection({ type: on ? 'globe' : 'mercator' });
+    globe.classList.toggle('maplibregl-ctrl-globe-enabled', on);
+  };
+  globe.onclick = () => {
+    const on = !globe.classList.contains('maplibregl-ctrl-globe-enabled');
+    keep(GLOBE_KEY, on ? '1' : '0');
+    setGlobe(on);
+  };
+  map.addControl(new Buttons(globe), 'top-right');
+
   // Terrain: the base map's elevation; the view stays as it is, for the user to tilt
-  const terrain = el('button', { type: 'button', className: 'map-ctl terrain', title: 'Terrain', ariaLabel: 'Terrain' });
+  const terrain = stock('terrain', 'Terrain');
   const setTerrain = (on) => {
     const dem = demOf(map.getStyle());
     if (on && dem) {
@@ -88,7 +106,7 @@ export function addControls(map, maplibregl, { overlay, mine }) {
     } else {
       map.setTerrain(null);
     }
-    terrain.classList.toggle('on', Boolean(on && dem));
+    terrain.classList.toggle('maplibregl-ctrl-terrain-enabled', Boolean(on && dem));
   };
   terrain.onclick = () => {
     const on = !map.getTerrain();
@@ -96,6 +114,8 @@ export function addControls(map, maplibregl, { overlay, mine }) {
     setTerrain(on);
   };
   map.addControl(new Buttons(terrain), 'top-right');
+
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
   // Layers: AirScribe's, then the base map's groups
   const panel = el('div', { className: 'map-layers', hidden: true });
@@ -156,6 +176,9 @@ export function addControls(map, maplibregl, { overlay, mine }) {
   const onStyle = () => {
     terrain.parentElement.hidden = !demOf(map.getStyle());
     setTerrain(recall(TERRAIN_KEY, '0') === '1');
+    const g = recall(GLOBE_KEY, null);
+    if (g === null) globe.classList.toggle('maplibregl-ctrl-globe-enabled', map.getProjection?.()?.type === 'globe');
+    else setGlobe(g === '1');
     applyHidden();
     for (const m of mine) if (m.layer) overlay.show(m.layer, showing(m));
     if (!panel.hidden) draw();
