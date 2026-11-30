@@ -10,6 +10,7 @@
 - RTL-SDR: Connect starts a dongle plugged in here; in 0.11.0 it gave up after 10 seconds every time, waiting for a message rtl_tcp holds back
 - Findings → Export says why when the server turns it down (signed out, or two-step not confirmed this session) instead of the browser's "File wasn't available on site"
 - UV-Pros over Bumble: a pairing the radio refuses (HCI AUTHENTICATION_FAILURE, after it paired with another dongle) is forgotten and paired afresh, instead of being offered again on every connect, so Remove and Add never helped
+- whisper-server that starts and then dies says why: its exit and last lines go to the journal and onto the clip's error, instead of only "connect ECONNREFUSED"
 - _...Add new stuff here..._
 
 ## 0.11.0

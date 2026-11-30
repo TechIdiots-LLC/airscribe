@@ -164,12 +164,15 @@ export class WhisperServerEngine {
     const gone = new Promise((_, reject) => {
       child.on('error', (e) => reject(new Error(`whisper-server could not start (${this.c.binary}): ${e.message}`)));
       child.on('close', (code, signal) => {
+        child.why = `exited (${signal ?? `code ${code}`})${this.#tailText()}`;
         if (this.child === child) {
+          // Up and then gone: nothing else would say why
+          if (this.base && !this.stopping) console.error(`[stt] whisper-server on ${this.base} ${child.why}`);
           this.child = null;
           this.ready = null; // the next clip starts a fresh server
           this.base = null;
         }
-        reject(new Error(`whisper-server exited (${signal ?? `code ${code}`})${this.#tailText()}`));
+        reject(new Error(`whisper-server ${child.why}`));
       });
     });
     gone.catch(() => {}); // seen through the races below, or not at all once it's up
@@ -194,6 +197,7 @@ export class WhisperServerEngine {
   async transcribe(wavPath, { prompt } = {}) {
     await this.start();
     const base = this.base;
+    const child = this.child;
     if (!base) throw new Error('whisper-server not running');
     const form = new FormData();
     form.append('file', new Blob([await readFile(wavPath)], { type: 'audio/wav' }), basename(wavPath));
@@ -210,7 +214,9 @@ export class WhisperServerEngine {
         signal: AbortSignal.timeout(this.c.timeoutSeconds * 1000),
       });
     } catch (e) {
-      throw new Error(`whisper-server at ${base}: ${e.cause?.message ?? e.message}`);
+      // Gone since it started: what it printed as it went says why
+      for (let i = 0; i < 20 && child && !child.why; i++) await delay(50);
+      throw new Error(`whisper-server at ${base}: ${e.cause?.message ?? e.message}${child?.why ? `; it ${child.why}` : ''}`);
     }
     const body = await res.text();
     let msg = null;
@@ -231,6 +237,7 @@ export class WhisperServerEngine {
 
   /** @returns {void} */
   stop() {
+    this.stopping = true;
     this.child?.kill();
   }
 }

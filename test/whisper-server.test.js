@@ -146,7 +146,7 @@ test('a binary that does not exist says so', async () => {
 test('a server that dies mid-clip fails that clip, and the next starts a new one', async () => {
   const e = engineWith({ args: ['--fake', 'die-once', '--marker', join(dir, 'died')] });
   try {
-    await assert.rejects(e.transcribe(wav), /whisper-server at http:\/\/127\.0\.0\.1:\d+/);
+    await assert.rejects(e.transcribe(wav), /whisper-server at http:\/\/127\.0\.0\.1:\d+.*; it exited \(code 1\)/s);
     assert.ok(existsSync(join(dir, 'died')));
     for (let i = 0; i < 50 && e.child; i++) await new Promise((r) => setTimeout(r, 20));
     assert.ok((await sent(e)).argv.includes('die-once'), 'a fresh server read the next clip');
