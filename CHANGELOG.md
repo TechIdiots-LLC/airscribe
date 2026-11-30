@@ -3,6 +3,7 @@
 ## master
 ### ✨ Features and improvements
 - Radios: a radio or dongle that couldn't connect says why on its card, such as the dongle being held by the TV-tuner driver
+- RTL-SDR → Controls → Other radios: the scan doesn't stay on a channel a connected handheld or scanner is hearing right now, and moves on to catch what else is active; it still records that channel if it's on its span anyway
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

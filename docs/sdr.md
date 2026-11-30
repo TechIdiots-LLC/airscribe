@@ -113,6 +113,8 @@ Each change is backed up first, as a radio's are, so **Backups** can put an earl
 - **Correction (ppm)**: the dongle's crystal error. A cheap dongle can be 50 ppm off, which is 23 kHz at 460 MHz,
   enough to miss a channel entirely. AirScribe measures how far off each transmission it hears is. After three
   transmissions, it offers **Use N ppm**. An RTL-SDR Blog V3 or V4 is usually within 1 or 2 ppm.
+- **Other radios**: don't stay on a channel another radio here is hearing; see
+  [below](#leaving-channels-to-other-radios). Off by default.
 - **Bias tee**: power on the antenna socket, for an amplifier there (V3 and V4 only).
 
 ## How it hears
@@ -137,6 +139,18 @@ near its edges. With one span, there's no scanning: every channel is heard all t
 With more than one, it moves through them in turn. It waits 150 ms after tuning, listens 250 ms, and stays while
 any channel there is busy, for at most 3 minutes, so a stuck carrier doesn't stop the scan. The card shows
 *scanning* while it's moving between spans.
+
+### Leaving channels to other radios
+
+With **Other radios** ticked in Controls, a busy channel doesn't keep the scan on its span while a handheld or scanner
+connected here is hearing the same frequency (within 3 kHz): that radio has it, so the SDR moves on to catch something
+else. A handheld counts by the channel it's on; an SDS150 by the frequency it says it's on. Other SDRs don't count.
+
+It's decided channel by channel: a span with another busy channel no one else has is still held for that one. If
+the SDR happens to be on the span anyway, it still records the channel, as a second copy of the transmission.
+
+Another radio says it's receiving a moment after it starts (up to about a second for an SDS150), so the SDR may open
+on the channel briefly before it leaves.
 
 ## Tested
 

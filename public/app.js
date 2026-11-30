@@ -330,6 +330,9 @@ function renderSdr(r, info, send) {
     el('label', { htmlFor: 'sdr-gain' }, 'Gain'), gain,
     el('label', { htmlFor: 'sdr-squelch' }, 'Squelch'), el('span', { className: 'range' }, squelch, out),
     el('label', { htmlFor: 'sdr-ppm' }, 'Correction (ppm)'), el('span', {}, ppm, ' ', suggest),
+    el('label', { htmlFor: 'sdr-others' }, 'Other radios'),
+    el('span', {}, el('input', { id: 'sdr-others', type: 'checkbox', checked: s.leaveToOthers, onchange: (e) => send('leaveToOthers', e.target.checked) }),
+      el('span', { className: 'meta' }, ' don’t stay on a channel another radio here is hearing: scan on for the rest')),
     el('label', { htmlFor: 'sdr-bias' }, 'Bias tee'),
     el('span', {}, el('input', { id: 'sdr-bias', type: 'checkbox', checked: s.biasTee, onchange: (e) => send('biasTee', e.target.checked) }),
       el('span', { className: 'meta' }, ' power on the antenna socket, for an amplifier there'))));

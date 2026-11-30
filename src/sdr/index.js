@@ -15,8 +15,9 @@ const LIMITS = limitsOf('sdr');
 const MAX_SLOTS = 256;
 const STATUS_MS = 1000;   // the signal reading sent on this often while connected
 const OFFSETS_KEPT = 20;  // transmissions whose tuning error is averaged for the correction suggested
+const SAME_HZ = 3000;     // another radio this near a channel is on it
 
-export const DEFAULTS = { device: '0', gain: 'auto', ppm: 0, squelch: 3, biasTee: false };
+export const DEFAULTS = { device: '0', gain: 'auto', ppm: 0, squelch: 3, biasTee: false, leaveToOthers: false };
 
 /** @param {unknown} d - A device: a dongle's index or serial, or host:port for rtl_tcp elsewhere. @returns {{host: string, port: number}|null} */
 export function remoteOf(d) {
@@ -54,6 +55,7 @@ export function checkSettings(s) {
     out.squelch = Number(s.squelch);
   }
   if ('biasTee' in s) out.biasTee = Boolean(s.biasTee);
+  if ('leaveToOthers' in s) out.leaveToOthers = Boolean(s.leaveToOthers);
   return out;
 }
 
@@ -74,6 +76,31 @@ export class Sdr extends EventEmitter {
       mac TEXT PRIMARY KEY, settings TEXT NOT NULL DEFAULT '{}', channels TEXT NOT NULL DEFAULT '{}')`);
     this.live = new Map(); // mac -> {worker, rtl, tuner, window, open: Map(id -> snr), level: Map(id -> snr), timer}
     this.offsets = new Map(); // mac -> [{hz, ppm}] measured from transmissions heard
+    this.others = [];         // the frequencies the other radios are hearing now
+  }
+
+  /**
+   * What the radios that aren't SDRs are hearing now; each SDR set to leave those channels to them is told which.
+   * @param {{mac: string, hz: number}[]} list - Each radio receiving, and on what (Manager.hearing).
+   * @returns {void}
+   */
+  othersHearing(list) {
+    const sdrs = new Set(this.db.prepare('SELECT mac FROM sdr_radios').all().map((r) => r.mac));
+    this.others = list.filter((h) => !sdrs.has(h.mac)).map((h) => h.hz);
+    for (const mac of this.live.keys()) this.cover(mac);
+  }
+
+  /** Tells an SDR's worker which of its channels the other radios have, when that's changed. */
+  cover(mac, force = false) {
+    const live = this.live.get(mac);
+    if (!live) return;
+    const ids = !this.settings(mac).leaveToOthers ? []
+      : [...this.channelMap(mac)].filter(([, c]) => c.rx_hz && this.others.some((hz) => Math.abs(hz - c.rx_hz) <= SAME_HZ))
+        .map(([id]) => id);
+    const key = ids.join(',');
+    if (!force && key === (live.covered ?? '')) return;
+    live.covered = key;
+    live.worker.postMessage({ type: 'covered', ids });
   }
 
   /** @returns {object} An SDR's settings, with the defaults filled in. */
@@ -161,6 +188,7 @@ export class Sdr extends EventEmitter {
           this.save(mac, { settings: { ...this.settings(mac), on: true } });
           this.event({ event: 'status', mac, state: 'connected', detail: `RTL-SDR, ${m.tuner} tuner` });
           this.sendChannels(mac);
+          this.cover(mac, true);
           resolve({ ok: true });
         } else if (m.type === 'closed') {
           this.stop(mac, m.error);
@@ -284,6 +312,7 @@ export class Sdr extends EventEmitter {
         this.offsets.delete(mac);
       }
       if (action === 'squelch') live.worker.postMessage({ type: 'squelch', level: s.squelch });
+      if (action === 'leaveToOthers') this.cover(mac);
     }
     return this.controls(mac);
   }
@@ -329,6 +358,7 @@ export class Sdr extends EventEmitter {
     this.save(mac, { channels });
     this.sendChannels(mac);
     this.live.get(mac)?.worker.postMessage({ type: 'channels', channels: this.listening(mac) });
+    this.cover(mac);
     return { region: 0, name: 'Channels', results };
   }
 
@@ -336,6 +366,18 @@ export class Sdr extends EventEmitter {
   stopAll() {
     for (const mac of [...this.live.keys()]) this.stop(mac);
   }
+}
+
+/**
+ * Keeps the SDRs told what the other radios are hearing, as it changes (docs/sdr.md#leaving-channels-to-other-radios).
+ * @param {import('../manager.js').Manager} manager - The radios.
+ * @param {Sdr} sdr - The SDRs.
+ * @returns {void}
+ */
+export function followOthers(manager, sdr) {
+  manager.on('update', (u) => {
+    if (u.type === 'activity' || u.type === 'status') sdr.othersHearing(manager.hearing());
+  });
 }
 
 /** A signal's dB over the channel's floor on the radios' 0 to 15. */

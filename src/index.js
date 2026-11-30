@@ -17,7 +17,7 @@ import { Roads } from './roads.js';
 import { Uniden } from './uniden.js';
 import { Trials } from './trial.js';
 import { homeOf } from './home.js';
-import { Sdr } from './sdr/index.js';
+import { Sdr, followOthers } from './sdr/index.js';
 import { Links } from './links.js';
 import { linkOf } from './models.js';
 
@@ -74,6 +74,8 @@ const manager = new Manager({
   // A short transmission waits this long for the radio's modem to say it was a packet
   packetWaitMs: 1500,
 });
+// An SDR can leave a channel another radio is hearing, and scan on (docs/sdr.md)
+followOthers(manager, sdr);
 sidecar.start();
 
 console.log(`AirScribe ${VERSION}`);

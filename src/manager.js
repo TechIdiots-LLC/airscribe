@@ -208,6 +208,21 @@ export class Manager extends EventEmitter {
    * @param {{rx: boolean, tx: boolean}} a - The new activity.
    * @returns {void}
    */
+  /**
+   * What each radio is receiving now, by frequency: a handheld's channel, or what a scanner said it's on.
+   * @returns {{mac: string, hz: number}[]} Those that are, and say where.
+   */
+  hearing() {
+    const out = [];
+    for (const [mac, s] of this.state) {
+      if (!s.rx || s.state === 'disconnected') continue;
+      const hz = this.scannerOn.has(mac) ? readSidecar(this.scannerOn.get(mac), 0).channelHz
+        : this.channels.get(mac)?.get(s.channel)?.rx_hz;
+      if (hz) out.push({ mac, hz });
+    }
+    return out;
+  }
+
   setActivity(mac, a) {
     const prev = this.state.get(mac) ?? {};
     const next = { ...prev, ...a };

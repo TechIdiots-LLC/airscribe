@@ -58,6 +58,7 @@ export class Receiver {
     this.byId = new Map(channels.map((c) => [c.id, c]));
     this.held = new Set();      // channels held on: the scan stays on their window
     this.locked = new Set();    // channels left out of the scan for now
+    this.covered = new Set();   // channels another radio is hearing now: busy there doesn't hold the scan
     this.plan();
   }
 
@@ -112,6 +113,11 @@ export class Receiver {
     if (on && w >= 0 && w !== this.at) this.go(w);
   }
 
+  /** @param {number[]} ids - The channels another radio is hearing now. @returns {void} */
+  cover(ids) {
+    this.covered = new Set(ids);
+  }
+
   /** @param {number} id - A channel. @param {boolean} on - Left out of the scan, or back in. @returns {void} */
   lockOut(id, on) {
     if (on) this.locked.add(id);
@@ -141,7 +147,7 @@ export class Receiver {
     for (const rx of this.rx.values()) rx.push(x);
     if (this.windows.length < 2) return;
     const ms = (x.length / 2 / SAMPLE_RATE) * 1000;
-    const busy = [...this.rx.values()].some((rx) => rx.busy);
+    const busy = [...this.rx].some(([id, rx]) => rx.busy && !this.covered.has(id));
     this.dwell += ms;
     this.busy = busy ? this.busy + ms : 0;
     const heldHere = [...this.held].some((id) => this.windows[this.at].ids.includes(id));

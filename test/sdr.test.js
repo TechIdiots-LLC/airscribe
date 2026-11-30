@@ -121,6 +121,26 @@ test('the scan moves through the windows and stays on one while something is hea
   assert.ok(tuned.length > before, 'and moves on once it has gone');
 });
 
+test('a channel another radio is hearing doesn\'t keep the scan there', () => {
+  const tuned = [];
+  const rx = new Receiver({ channels: [{ id: 0, rx_hz: 154.1e6 }, { id: 1, rx_hz: 460.3e6 }], tune: (hz) => tuned.push(hz), on: () => {} });
+  rx.cover([1]);
+  const quiet = iq({ ms: 100, stations: [], noise: 0.05, seed: 5 });
+  while (rx.at !== 1) rx.push(quiet.subarray(0, CHUNK));
+  const offset = 460.3e6 - rx.windows[1].center;
+  const busy = iq({ ms: 2500, stations: [{ offsetHz: offset, from: 0, to: 2500, audio: talk, level: 0.05 }], noise: 0.05, seed: 6 });
+  const before = tuned.length;
+  // 1 s of a station on the air: covered, it's left after the usual dwell
+  for (let i = 0; i < SAMPLE_RATE * 2 && rx.at === 1; i += CHUNK) rx.push(busy.subarray(i, i + CHUNK));
+  assert.ok(tuned.length > before, 'it moved on');
+  // Not covered any more: it stays
+  rx.cover([]);
+  while (rx.at !== 1) rx.push(quiet.subarray(0, CHUNK));
+  const n = tuned.length;
+  for (let i = 0; i < busy.length; i += CHUNK) rx.push(busy.subarray(i, i + CHUNK));
+  assert.equal(tuned.length, n, 'it stays while the station is on');
+});
+
 test('a channel held keeps the scan on its window; one locked out is left out', () => {
   const tuned = [];
   const rx = new Receiver({ channels: [{ id: 0, rx_hz: 154.1e6 }, { id: 1, rx_hz: 460.3e6 }], tune: (hz) => tuned.push(hz), on: () => {} });

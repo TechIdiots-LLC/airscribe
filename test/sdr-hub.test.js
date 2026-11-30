@@ -151,3 +151,44 @@ test('a dongle that won\'t open says why, and is tried again', { skip: !nodeSqli
   assert.ok(manager.retries.has(MAC), 'retried later');
   manager.stopRetrying();
 });
+
+test('an SDR set to leave channels to other radios is told which they are hearing', { skip: !nodeSqlite }, async () => {
+  const { store, sdr, manager } = await make();
+  const { followOthers } = await import('../src/sdr/index.js');
+  followOthers(manager, sdr);
+  const UV = '38:00:00:00:00:02';
+  const SCANNER = '38:00:00:00:00:03';
+  store.saveRadio({ mac: UV, name: 'Handheld', model: 'UV-Pro' });
+  store.saveRadio({ mac: SCANNER, name: 'Scanner', model: 'SDS150' });
+  await manager.writeChannels(MAC, 0, [
+    { id: 0, name: 'Town Fire', rx_hz: 154_100_000, scan: true },
+    { id: 1, name: 'Town DPW', rx_hz: 154_250_000, scan: true },
+    { id: 2, name: 'Campus', rx_hz: 463_300_000, scan: true },
+  ]);
+  const connecting = manager.connect(MAC);
+  await new Promise((r) => setImmediate(r));
+  const w = FakeWorker.last;
+  w.say({ type: 'ready', tuner: 'R820T', gains: 29 });
+  await connecting;
+  const covered = () => w.posted.filter((m) => m.type === 'covered').at(-1)?.ids;
+  assert.deepEqual(covered(), [], 'off by default, and nothing heard');
+
+  manager.onEvent({ event: 'channels', mac: UV, channels: [{ id: 4, name: 'Fire', rx_hz: 154_100_000 }] });
+  manager.onEvent({ event: 'status', mac: UV, state: 'connected' });
+  manager.onEvent({ event: 'radio-status', mac: UV, in_rx: true, in_tx: false, rssi: 5, channel: 4 });
+  assert.deepEqual(covered(), [], 'not while the setting is off');
+
+  await manager.control(MAC, 'leaveToOthers', true);
+  assert.deepEqual(covered(), [0], 'the handheld\'s channel');
+  // A scanner says the frequency it's on
+  manager.onEvent({ event: 'status', mac: SCANNER, state: 'connected' });
+  manager.onEvent({ event: 'scanner-channel', mac: SCANNER, channel: 'Campus Pol', frequency: '463.3000' });
+  manager.onEvent({ event: 'audio-start', mac: SCANNER });
+  assert.deepEqual(covered(), [0, 2]);
+  manager.onEvent({ event: 'radio-status', mac: UV, in_rx: false, in_tx: false, rssi: 0, channel: 4 });
+  manager.onEvent({ event: 'audio-end', mac: SCANNER });
+  assert.deepEqual(covered(), [], 'and back once they\'re quiet');
+  // Its own channels never count
+  w.say({ type: 'open', id: 1 });
+  assert.deepEqual(covered(), []);
+});
