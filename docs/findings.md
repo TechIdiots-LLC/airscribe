@@ -311,7 +311,8 @@ anything. A bigger speech model (large-v3-turbo on a GPU) helps more than a bigg
   One whose findings an earlier item of the hour already names is a repeat, and left out: a model going round
   in circles can write the same plate check dozens of times.
 - **The overview.** After each hour, the day's overview is written again from all of the day's items: once for
-  every radio, and once for each radio heard that day. It's 3 to 6 sentences, the most serious first. With more
+  every radio, and once for each radio heard that day. It's 3 to 6 sentences, the most serious first, each with its time, and
+  the model is told not to tell them as a story ("the day began with…") since that isn't the order they happened. With more
   items than fit (about 10k tokens), those drawn from the most transmissions are kept.
 - **Late findings.** If a transmission of an hour already summed up is read late, that hour is summed up again.
   Hours from the last 36 are looked at, up to 6 at a time, the latest first, every 5 minutes when nothing is

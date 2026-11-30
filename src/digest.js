@@ -41,8 +41,9 @@ const HOUR_SCHEMA = {
 const DAY_SYSTEM = `You write the overview of a day of radio traffic so far, from what happened each hour. Each line
 is one thing that happened: its time, channel and a sentence. Answer with JSON:
 - overview: 3 to 6 plain sentences on the day's main events, the most serious first (fires, crashes, injuries,
-  searches, arrests), with their times (with AM or PM) and places; then, briefly, what else kept them busy, and what the hams talked
-  about if they were on the air. Only what's listed: never add or guess.`;
+  searches, arrests), with their times (with AM or PM) and places. That isn't the order they happened in, so don't
+  write it as one: no "the day began with", "followed" or "later". After those, briefly, what else kept them busy,
+  and what the hams talked about if they were on the air. Only what's listed: never add or guess.`;
 const DAY_SCHEMA = { type: 'object', properties: { overview: { type: 'string' } }, required: ['overview'] };
 
 /** The local hour a time is in, as the time it began. */
