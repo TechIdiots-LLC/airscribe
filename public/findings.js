@@ -184,12 +184,53 @@ $('fd-roads-clear').onclick = async () => {
   }
 };
 
-/** Admin → Findings: the settings and roads. */
+/** Admin → Findings: the settings, roads and prompts. */
 async function load() {
   try {
     render(await api('/admin/findings'));
   } catch (e) {
     say(e.message, true);
+  }
+  try {
+    renderPrompts(await api('/admin/findings/prompts'));
+  } catch (e) {
+    sayIn('fd-prompts-status', e.message, true);
+  }
+}
+
+// ---- Prompts --------------------------------------------------------------------
+
+/** Each prompt folded away: its text to rewrite, its variables, Save and Reset to default. */
+function renderPrompts(list) {
+  const open = new Set([...$('fd-prompts').querySelectorAll('details[open]')].map((d) => d.dataset.name));
+  $('fd-prompts').replaceChildren(...list.map((p) => {
+    const box = el('textarea', { className: 'fd-prompt-text', rows: 16, spellcheck: false, value: p.text });
+    const save = el('button', {}, 'Save');
+    const reset = el('button', { className: 'link', hidden: !p.edited }, 'Reset to default');
+    save.onclick = () => changePrompt(p, 'PUT', { text: box.value });
+    reset.onclick = () => {
+      if (confirm(`Put AirScribe’s own instructions back for “${p.label}”? Your version is lost.`)) changePrompt(p, 'DELETE');
+    };
+    const vars = el('ul', { className: 'fd-prompt-vars meta' }, ...p.vars.map((v) => el('li', {},
+      el('code', {}, `{${v.name}}`), ` ${v.what}`, v.each ? el('span', { className: 'pill' }, 'changes each transmission') : '')));
+    const d = el('details', { className: 'fd-prompt', open: open.has(p.name) },
+      el('summary', {}, p.label, p.edited ? el('span', { className: 'pill' }, 'edited') : '',
+        p.defaultChanged ? el('span', { className: 'meta' }, ' · AirScribe’s default has changed since') : ''),
+      box, el('div', { className: 'meta' }, 'Variables:'), vars,
+      el('div', { className: 'row wrap' }, save, reset),
+      p.edited ? sentBox('AirScribe’s default', p.default) : '');
+    d.dataset.name = p.name;
+    return d;
+  }));
+}
+
+async function changePrompt(p, method, body) {
+  try {
+    renderPrompts(await api(`/admin/findings/prompts/${p.name}`, { method, body }));
+    sayIn('fd-prompts-status', method === 'DELETE' ? `${p.label}: back to AirScribe’s default.`
+      : `${p.label}: saved. It’s used from the next time the model is asked.`);
+  } catch (e) {
+    sayIn('fd-prompts-status', `${p.label}: ${e.message}`, true);
   }
 }
 

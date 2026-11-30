@@ -14,14 +14,15 @@
  * `keepDays`. Only admins change it or its watch list.
  */
 
+import { createHash } from 'node:crypto';
 import { isStatic } from './quality.js';
 import { heardValue, onlyHeard, said as heardIn } from './heard.js';
 import { cuedIn, numerals, phonetic, platesIn, plausible, readPlates, variant } from './plates.js';
-import { Digest } from './digest.js';
+import { DAY_SYSTEM, Digest, HOUR_SYSTEM } from './digest.js';
 import { Glossary } from './glossary.js';
 import { TYPES, addressRoads, words } from './roads.js';
 import { nameKey } from './uniden.js';
-import { timesIn, twelveHour, withoutTimes } from './times.js';
+import { clockAt, timesIn, twelveHour, withoutTimes } from './times.js';
 
 const KEYS = {
   enabled: 'findings.enabled', api: 'findings.api', url: 'findings.url', model: 'findings.model',
@@ -375,6 +376,32 @@ const LEARN_SCHEMA = {
   required: ['meaning', 'confidence'],
 };
 
+/** The instructions an admin can rewrite in Admin → Findings → Prompts; Reset puts these back (docs/findings.md#prompts). */
+export const PROMPTS = {
+  findings: { label: 'Reading each transmission', text: SYSTEM },
+  hour: { label: 'Summing up each hour', text: HOUR_SYSTEM },
+  day: { label: 'The day’s overview', text: DAY_SYSTEM },
+  terms: { label: 'Working out local terms', text: LEARN_SYSTEM },
+};
+/** What a prompt may name in braces, "{channel}"; `each` ones change with every transmission. */
+export const PROMPT_VARS = {
+  findings: {
+    date: { what: 'the day it was said ("Sunday, November 30, 2026")' },
+    time: { what: 'when it began ("2:47 PM")', each: true },
+    channel: { what: 'its channel’s name', each: true },
+    frequency: { what: 'its frequency in MHz ("460.3875")', each: true },
+    service: { what: 'its channel’s service, when set (police, fire, ems, works, amateur)', each: true },
+    radio: { what: 'the radio that heard it', each: true },
+  },
+  hour: { date: { what: 'the hour’s day' }, hour: { what: 'the hour ("8:00 AM to 9:00 AM")' } },
+  day: { date: { what: 'the day summed up' } },
+  terms: { date: { what: 'today' }, term: { what: 'the term being worked out ("Code 4")' } },
+};
+const PROMPT_MAX = 30_000;
+const VAR = /\{([a-z]+)\}/g;
+const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+const dateSaid = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
 /** Words said: runs of letters or digits, so "24-7-9-5" is four. */
 const count = (text) => (String(text ?? '').match(/[\p{L}\p{N}]+/gu) ?? []).length;
 /** A transcript with the model's annotations ("(static)", "[BLANK_AUDIO]") taken out. */
@@ -561,8 +588,70 @@ export class Findings {
       },
       // When the last was made: where speaking new ones starts from
       latestAt: this.db.prepare("SELECT max(created_at) AS n FROM findings WHERE status = 'done'").get().n ?? 0,
-      instructions: SYSTEM,
+      instructions: this.prompt('findings'),
     };
+  }
+
+  // ---- Prompts --------------------------------------------------------------
+
+  /** One of PROMPTS as an admin rewrote it, else its default; its braces left in. */
+  prompt(name) {
+    return this.store.setting(`findings.prompt.${name}`) ?? PROMPTS[name].text;
+  }
+
+  /**
+   * A prompt ready to send: its variables filled in, one with no value as "unknown".
+   * @param {string} name - One of PROMPTS.
+   * @param {object} [vars] - Its values, by PROMPT_VARS' names.
+   * @param {number} [at] - The time {date} is the day of.
+   * @returns {string}
+   */
+  system(name, vars = {}, at = this.now()) {
+    const all = { date: dateSaid(at), ...vars };
+    return this.prompt(name).replace(VAR, (m, k) => (Object.hasOwn(PROMPT_VARS[name], k) ? String(all[k] ?? 'unknown') : m));
+  }
+
+  /** What Admin → Findings → Prompts shows: each as used, its default, its variables, and whether it was edited. */
+  prompts() {
+    return Object.entries(PROMPTS).map(([name, p]) => {
+      const saved = this.store.setting(`findings.prompt.${name}`);
+      return {
+        name, label: p.label, text: saved ?? p.text, default: p.text, edited: saved != null,
+        // AirScribe's own changed since it was edited: Reset takes the new one
+        defaultChanged: saved != null && this.store.setting(`findings.promptBase.${name}`) !== hash(p.text),
+        vars: Object.entries(PROMPT_VARS[name]).map(([k, v]) => ({ name: k, what: v.what, each: Boolean(v.each) })),
+      };
+    });
+  }
+
+  /**
+   * Rewrite a prompt. The same as the default is the default, so it follows AirScribe's changes again.
+   * @param {string} name - One of PROMPTS.
+   * @param {string} text - The new instructions.
+   * @returns {object[]} prompts().
+   */
+  savePrompt(name, text) {
+    if (!Object.hasOwn(PROMPTS, name)) throw fail('there’s no such prompt', 404);
+    const t = String(text ?? '').replace(/\r\n?/g, '\n').trim();
+    if (!t) throw fail('a prompt can’t be empty: Reset to default puts AirScribe’s back');
+    if (t.length > PROMPT_MAX) throw fail(`a prompt can be up to ${PROMPT_MAX.toLocaleString('en-US')} characters`);
+    const unknown = [...new Set([...t.matchAll(VAR)].map((m) => m[1]))].filter((k) => !Object.hasOwn(PROMPT_VARS[name], k));
+    if (unknown.length) {
+      const list = (ks) => ks.map((k) => `{${k}}`).join(', ');
+      throw fail(`${list(unknown)} isn’t a variable this prompt has: it has ${list(Object.keys(PROMPT_VARS[name]))}`);
+    }
+    if (t === PROMPTS[name].text.trim()) return this.resetPrompt(name);
+    this.store.setSetting(`findings.prompt.${name}`, t);
+    this.store.setSetting(`findings.promptBase.${name}`, hash(PROMPTS[name].text));
+    return this.prompts();
+  }
+
+  /** Put a prompt's default back. @returns {object[]} prompts(). */
+  resetPrompt(name) {
+    if (!Object.hasOwn(PROMPTS, name)) throw fail('there’s no such prompt', 404);
+    this.store.setSetting(`findings.prompt.${name}`, null);
+    this.store.setSetting(`findings.promptBase.${name}`, null);
+    return this.prompts();
   }
 
   /**
@@ -668,11 +757,12 @@ export class Findings {
   /**
    * Send one user message, with the instructions, and tidy the answer.
    * @param {string} user - message().
+   * @param {{vars?: object, at?: number}} [o] - The prompt's variables (PROMPT_VARS.findings), and when it was said.
    * @returns {Promise<{found: object, usage: {prompt?: number, answer?: number, ms: number}}>} tidy() of its
    *   answer, and the tokens the server counted for the prompt and the answer.
    */
-  async send(user) {
-    const { reply, usage } = await this.ask(user);
+  async send(user, { vars, at } = {}) {
+    const { reply, usage } = await this.ask(user, { system: this.system('findings', vars, at) });
     return { found: tidy(reply), usage };
   }
 
@@ -682,7 +772,7 @@ export class Findings {
    * @param {{system?: string, schema?: object, name?: string}} [o] - The instructions and schema; Findings' own by default.
    * @returns {Promise<{reply: unknown, usage: object}>} The parsed answer, and what it took.
    */
-  async ask(user, { system = SYSTEM, schema = SCHEMA, name = 'findings', most = ANSWER_MAX, since = this.now() } = {}) {
+  async ask(user, { system = this.system('findings'), schema = SCHEMA, name = 'findings', most = ANSWER_MAX, since = this.now() } = {}) {
     const t0 = since;
     const url = this.get('url');
     const model = this.get('model');
@@ -742,7 +832,7 @@ export class Findings {
       for (const e of this.glossary.toWorkOut(max)) {
         const seen = this.glossary.seen(e.id);
         const user = `Term: ${e.term}\n\nSaid in:\n${seen.map((s) => `- [${s.channel ?? 'channel unknown'}] ${s.text}`).join('\n')}`;
-        const { reply } = await this.ask(user, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, name: 'term' });
+        const { reply } = await this.ask(user, { system: this.system('terms', { term: e.term }), schema: LEARN_SCHEMA, name: 'term' });
         asked++;
         if (this.glossary.workedOut(e.id, reply ?? {})?.status === 'guess') guessed++;
       }
@@ -925,7 +1015,13 @@ export class Findings {
         channel: t.channel_name, service: ch?.service, roads, static: isStatic(t.snr_db), others, readings, findings, plates, times, terms,
         places: spots, addresses: checked, note: this.noteOf(id)?.note ?? null,
       });
-      ({ found, usage } = await this.send(sent));
+      ({ found, usage } = await this.send(sent, {
+        at: t.started_at,
+        vars: {
+          time: clockAt(t.started_at), channel: t.channel_name, frequency: t.channel_hz ? (t.channel_hz / 1e6).toFixed(4) : null,
+          service: ch?.service ?? null, radio: this.store.radio(t.mac)?.name ?? t.mac,
+        },
+      }));
       // Only what this transmission said: a road the model put right counts if it's one near that sounds like it
       near = hint(firsts.join(' '));
       const missing = new Set(checked.filter((c) => !c.there).map((c) => `${c.number} ${c.key}`));
@@ -1361,7 +1457,9 @@ export class Findings {
         api: this.get('api'), model: this.get('model'), defaultEngine: this.primary, engines: this.engines,
         againEngine: this.againWith(), ...Object.fromEntries(Object.keys(CONTEXT).map((k) => [k, this.number(k)])),
       },
-      instructions: SYSTEM,
+      instructions: this.prompt('findings'),
+      // Every prompt as used, with its variables still in braces
+      prompts: Object.fromEntries(this.prompts().map((p) => [p.name, { edited: p.edited, text: p.text }])),
       // Local terms, with what the model made of those it guessed
       terms: this.glossary.list().filter((e) => e.status !== 'rejected')
         .map((e) => ({ term: e.term, meaning: e.meaning, channels: e.channels, status: e.status, confidence: e.confidence, uses: e.uses })),

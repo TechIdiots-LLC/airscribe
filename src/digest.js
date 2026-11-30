@@ -15,7 +15,7 @@ const RETRY_MS = 30 * 60_000;  // an hour that failed waits this long before it'
 const OVERVIEW_CHARS = 40_000; // about 10k tokens of items for an overview
 const RUN_MS = 5 * 60_000;
 
-const HOUR_SYSTEM = `You sum up an hour of radio traffic (police, fire, EMS, public works, amateur radio), from what a
+export const HOUR_SYSTEM = `You sum up an hour of radio traffic (police, fire, EMS, public works, amateur radio), from what a
 model found in each transmission. Each line is one finding: its number, channel, time, and what was found, with a
 person's note on it when there is one (trust the note). Answer with JSON:
 - items: what happened this hour, each {"text": one plain, specific sentence (the units, the place, what happened
@@ -38,7 +38,7 @@ const HOUR_SCHEMA = {
   required: ['items'],
 };
 
-const DAY_SYSTEM = `You write the overview of a day of radio traffic so far, from what happened each hour. Each line
+export const DAY_SYSTEM = `You write the overview of a day of radio traffic so far, from what happened each hour. Each line
 is one thing that happened: its time, channel and a sentence. Answer with JSON:
 - overview: 3 to 6 plain sentences on the day's main events, the most serious first (fires, crashes, injuries,
   searches, arrests), with their times (with AM or PM) and places. That isn't the order they happened in, so don't
@@ -182,7 +182,7 @@ export class Digest {
         return `#${r.id} [${r.channel_name ?? 'channel unknown'}, ${clock(r.started_at)}] ${f.summary}${more ? ` (${more})` : ''}`;
       };
       const user = `The hour from ${clock(hour)} to ${clock(hour + HOUR)} on ${dayOf(hour)}.\n\nFindings:\n${chunk.map(line).join('\n')}`;
-      const { reply } = await this.findings.ask(user, { system: HOUR_SYSTEM, schema: HOUR_SCHEMA, name: 'hour', most: 8192 });
+      const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: 8192 });
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
         const text = twelveHour(String(it?.text ?? '').trim().slice(0, 400));
         const ids = [...new Set((Array.isArray(it?.findings) ? it.findings : []).map(Number).filter((n) => byId.has(n)))];
@@ -250,7 +250,7 @@ export class Digest {
       items = items.filter((it) => kept.has(it.id));
     }
     const user = `${day}, so far:\n${items.map(line).join('\n')}`;
-    const { reply } = await this.findings.ask(user, { system: DAY_SYSTEM, schema: DAY_SCHEMA, name: 'day' });
+    const { reply } = await this.findings.ask(user, { system: this.findings.system('day', {}, dayBounds(day)[0]), schema: DAY_SCHEMA, name: 'day' });
     const text = twelveHour(String(reply?.overview ?? '').trim().slice(0, 3000));
     this.db.prepare(`INSERT INTO digest_overviews (day, scope, text, items, made_at) VALUES (?, ?, ?, ?, ?)
                      ON CONFLICT(day, scope) DO UPDATE SET text = excluded.text, items = excluded.items, made_at = excluded.made_at`)

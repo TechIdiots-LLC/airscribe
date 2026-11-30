@@ -484,6 +484,15 @@
     </div>
     <p class="meta" id="fd-status" role="status"></p>
     <div id="fd-tested"></div>
+    <h4>Prompts</h4>
+    <p class="meta">The instructions the model is given for each of its jobs. Rewrite one to change what it’s told: the
+      answer it gives keeps the same fields, so a rewrite can make its answers worse, not break them. A variable in
+      braces, such as <code>{channel}</code>, is filled in each time. One that changes with every transmission makes the
+      instructions new each time, so the model server can’t keep them read and each one is a little slower. An edited
+      prompt keeps your words when AirScribe’s own changes: it says so here, and <strong>Reset to default</strong> takes the
+      new one.</p>
+    <div id="fd-prompts"></div>
+    <p class="meta" id="fd-prompts-status" role="status"></p>
     <h4>Roads</h4>
     <p class="meta">The roads, towns, named places (businesses, schools) and addresses around the channels, from
       OpenStreetMap. With each transmission, the model is given those near its channel whose names sound like

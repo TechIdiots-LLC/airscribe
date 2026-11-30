@@ -958,6 +958,10 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     api.post('/admin/findings/test', admin, answer((req) => findings.test(req.body?.text)));
     api.post('/admin/findings/backfill', admin, answer((req) => findings.backfill(req.body?.hours)));
     api.post('/admin/findings/forget', admin, answer(() => findings.forget()));
+    // The instructions the model is given, rewritten or reset (docs/findings.md#prompts)
+    api.get('/admin/findings/prompts', admin, answer(() => findings.prompts()));
+    api.put('/admin/findings/prompts/:name', admin, answer((req) => findings.savePrompt(req.params.name, req.body?.text)));
+    api.delete('/admin/findings/prompts/:name', admin, answer((req) => findings.resetPrompt(req.params.name)));
     // What was sent and found, as a file to share (docs/findings.md#sharing-what-it-did)
     api.get('/admin/findings/export', admin, (req, res) => {
       try {

@@ -564,6 +564,47 @@ test('the export holds what was sent, every engine’s transcript and what came 
   assert.throws(() => findings.exported({ hours: 0 }), /1 to 744 hours/);
 });
 
+test('an admin rewrites a prompt, with its variables filled in, and Reset puts the default back', { skip: !sqlite }, async () => {
+  const { store, findings, calls, say, clock } = await setUp({ answer: { summary: 'Engine 2 en route' } });
+  const { PROMPTS, PROMPT_VARS } = await import('../src/findings.js');
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0 });
+  for (const [name, p] of Object.entries(PROMPTS)) {
+    const named = [...p.text.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]).filter((k) => !(k in PROMPT_VARS[name]));
+    assert.deepEqual(named, [], `${name}'s default names no variable it doesn't have`);
+  }
+  assert.ok(findings.prompts().every((p) => !p.edited && p.text === p.default));
+
+  const list = findings.savePrompt('findings', 'You read radio on {channel} ({frequency} MHz, {service}), heard by {radio} at {time} on {date}.');
+  const p = list.find((x) => x.name === 'findings');
+  assert.equal(p.edited, true);
+  assert.equal(p.defaultChanged, false);
+  assert.ok(p.vars.find((v) => v.name === 'channel').each, 'a variable that changes with each transmission says so');
+  const id = say('Engine 2 en route', clock());
+  store.db.prepare('UPDATE transmissions SET channel_hz = 460387500 WHERE id = ?').run(id);
+  store.saveRadio({ mac: 'AA:BB', name: 'Kitchen UV-Pro', model: null });
+  await findings.read(id);
+  const system = calls.at(-1).body.messages[0].content;
+  assert.match(system, /^You read radio on Holden PD \(460\.3875 MHz, police\), heard by Kitchen UV-Pro at \d{1,2}:\d\d [AP]M on \w+day, \w+ \d{1,2}, \d{4}\.$/);
+  assert.match(findings.status().instructions, /\{channel\}/, 'the Findings tab shows it as written, braces and all');
+  assert.equal(findings.exported({ hours: 1 }).prompts.findings.edited, true);
+
+  assert.throws(() => findings.savePrompt('findings', 'On {chanel}.'), /\{chanel\} isn’t a variable this prompt has: it has \{date\}/);
+  assert.throws(() => findings.savePrompt('day', 'On {channel}.'), /\{channel\} isn’t a variable/, 'one job’s variable isn’t another’s');
+  assert.throws(() => findings.savePrompt('findings', '  '), /can’t be empty/);
+  assert.throws(() => findings.savePrompt('nope', 'x'), /no such prompt/);
+  assert.throws(() => findings.savePrompt('__proto__', 'x'), /no such prompt/);
+  assert.throws(() => findings.savePrompt('findings', 'x'.repeat(30_001)), /up to 30,000 characters/);
+
+  // AirScribe's default changed since it was edited
+  store.setSetting('findings.promptBase.findings', 'an older default');
+  assert.equal(findings.prompts().find((x) => x.name === 'findings').defaultChanged, true);
+  const reset = findings.resetPrompt('findings').find((x) => x.name === 'findings');
+  assert.equal(reset.edited, false);
+  assert.equal(reset.text, PROMPTS.findings.text);
+  assert.equal(findings.savePrompt('day', `  ${PROMPTS.day.text}\r\n`).find((x) => x.name === 'day').edited, false,
+    'saving the default as it is leaves it the default');
+});
+
 test('with the model down, the error is kept and watches still see the transcript', { skip: !sqlite }, async () => {
   const { findings, say, clock, tick } = await setUp({ fail: true });
   findings.save({ enabled: true, url: 'http://llm.invalid:11434', keepDays: 2 });
@@ -747,6 +788,9 @@ test('signed-in users read Findings, only an admin changes it, the public neithe
     assert.equal((await bob('GET', '/admin/findings/export')).status, 403, 'nor the export, which holds what was sent');
     assert.equal((await bob('GET', '/admin/findings/terms')).status, 403, 'nor the local terms');
     assert.equal((await bob('PUT', '/admin/findings/1/note', { note: 'x' })).status, 403, 'nor notes');
+    assert.equal((await bob('GET', '/admin/findings/prompts')).status, 403, 'nor the prompts');
+    assert.equal((await bob('PUT', '/admin/findings/prompts/day', { text: 'x' })).status, 403);
+    assert.equal((await bob('DELETE', '/admin/findings/prompts/day')).status, 403);
     assert.equal((await bob('GET', '/findings/digest')).status, 200, 'a viewer reads the day so far');
     assert.equal((await bob('POST', '/admin/findings/digest/run')).status, 403, 'but doesn’t run it');
     assert.equal((await bob('POST', '/admin/findings/terms', { term: 'Code 4', meaning: 'ok' })).status, 403);
@@ -766,6 +810,11 @@ test('signed-in users read Findings, only an admin changes it, the public neithe
     assert.match(ex.body.instructions, /radio traffic/);
     assert.equal(ex.body.settings.apiKey, undefined, 'never the key');
     assert.equal((await alice('GET', '/admin/findings/export?hours=9999')).status, 400);
+    const day = await alice('PUT', '/admin/findings/prompts/day', { text: 'Sum up {date}.' });
+    assert.equal(day.body.find((p) => p.name === 'day').text, 'Sum up {date}.');
+    assert.equal((await alice('PUT', '/admin/findings/prompts/day', { text: 'On {channel}.' })).status, 400);
+    assert.equal((await alice('PUT', '/admin/findings/prompts/nope', { text: 'x' })).status, 404);
+    assert.equal((await alice('DELETE', '/admin/findings/prompts/day')).body.find((p) => p.name === 'day').edited, false);
 
     // Local terms: added, changed, imported, exported
     const term = await alice('POST', '/admin/findings/terms', { term: 'Code 4', meaning: 'all is well', channels: 'PD F*' });

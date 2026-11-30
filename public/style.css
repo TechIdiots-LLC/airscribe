@@ -389,6 +389,13 @@ main.page-text li { background: none; border: 0; border-radius: 0; padding: 0; m
 .gl-seen { margin: 4px 0 8px; padding-left: 18px; }
 #gl-text { width: 100%; max-width: 640px; font: 13px/1.4 ui-monospace, monospace; }
 
+/* Admin → Findings → Prompts */
+.fd-prompt summary { cursor: pointer; margin: 8px 0; }
+.fd-prompt summary .pill { margin-left: 6px; }
+.fd-prompt-text { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }
+.fd-prompt-vars { margin: 2px 0 8px; padding-left: 18px; }
+.fd-prompt-vars .pill { margin-left: 6px; }
+
 /* The footer on every page (about.js) */
 .site-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 16px; margin-top: 24px;
   border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }

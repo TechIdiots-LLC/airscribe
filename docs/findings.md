@@ -297,6 +297,33 @@ whole list is worth less than the terms the traffic actually uses.
 confident wrong plate or address. Each finding shows the transcript and plays the clip: check them before acting on
 anything. A bigger speech model (large-v3-turbo on a GPU) helps more than a bigger language model.
 
+### Prompts
+
+The model has four jobs, each with its own instructions: reading each transmission, summing up each hour, writing
+the day's overview, and working out local terms. An admin can rewrite any of them in **Admin → Findings → Prompts**.
+The answer's fields are asked for separately, and AirScribe checks them, so a rewrite can make the answers worse but
+can't break how they're read. **Reset to default** puts AirScribe's own back. A rewrite is kept in the database, so it
+stays through updates. When AirScribe's own instructions change after you edited them, the prompt says so; your words
+are still the ones used until you reset it. Saving text that matches the default leaves it on the default.
+
+A word in braces is filled in each time the prompt is sent. Each prompt lists its variables, and one it doesn't have
+is refused on Save, so a typo can't reach the model:
+
+| Prompt | Variables |
+| --- | --- |
+| Reading each transmission | `{date}`, the day it was said ("Sunday, November 30, 2026"); `{time}`, when it began ("2:47 PM"); `{channel}`; `{frequency}`, in MHz ("460.3875"); `{service}`, police, fire, ems, works or amateur when it's known; `{radio}`, the radio that heard it |
+| Summing up each hour | `{date}`; `{hour}` ("8:00 AM to 9:00 AM") |
+| The day's overview | `{date}`, the day summed up |
+| Working out local terms | `{date}`, today; `{term}`, the term being worked out |
+
+A value that isn't known is written as "unknown". Most of these are already in the message that comes with the
+instructions, so a variable mostly helps you word the instructions around them. Every variable in the reading prompt
+except `{date}` changes with each transmission. Using one makes the instructions different every time, so a model
+server that keeps the start of the last prompt read (Ollama does) has to read them all again, and each transmission
+is slower.
+
+The Findings tab shows the reading prompt as written, braces included, and the export holds all four.
+
 ## The day so far
 
 **Findings → The day so far** sums up the day, an hour at a time, and is rewritten as the day goes on.
@@ -370,7 +397,7 @@ seconds, even after **More**. The whole list is reloaded every 30 seconds, so co
 
 To look into what the model gets wrong, an admin can download what it was given and what came of it: **Export the
 last N hours … with what was sent to the model**, under the search on the Findings tab, for the radio and channel
-chosen there. It's one JSON file: the instructions; the settings that shape the prompt (the model, the engines, the
+chosen there. It's one JSON file: the instructions, and all four prompts as used, with whether each was edited; the settings that shape the prompt (the model, the engines, the
 numbers above, but never the server's address, the API key or the webhook); and each transmission read, oldest first,
 with every engine's transcript (and any heard again), the prompt sent, the answer as kept and as first found, what
 was left out as not said, the tokens and time, and its corrections. It holds what was heard on the radio, names and
@@ -399,6 +426,7 @@ The same, for scripts. Reading takes any signed-in user's token or session; the 
 | `GET /api/admin/findings` | the settings (never the key), how many are kept, the biggest prompt of the last day, the last error |
 | `PUT /api/admin/findings` | change them: `enabled`, `api`, `url`, `model`, `apiKey`, `webhook`, `keepDays`, `contextMinutes`, `contextCount`, `othersCount`, `sameCallSeconds`, `waitMinutes`, `findingsCount`, `findingsMinutes`; `forgetKey` |
 | `POST /api/admin/findings/test` | `{text?}`: one through the model |
+| `GET /api/admin/findings/prompts`; `PUT`, `DELETE …/prompts/:name` | the four prompts as used, each with its default, its variables and whether it was edited; `{text}` rewrites one (`findings`, `hour`, `day`, `terms`); `DELETE` puts the default back |
 | `GET /api/admin/findings/export` | `?hours=&channel=&radio=` (1 to 744 hours, 24 by default): the file above, as an attachment |
 | `POST /api/admin/findings/backfill` | `{hours}`: read the transmissions of the last `hours` |
 | `GET /api/admin/findings/results` | `?q=&hits=1&before=&limit=&ids=`: findings, newest first; `ids` for those listed |
