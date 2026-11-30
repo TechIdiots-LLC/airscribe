@@ -104,8 +104,11 @@ said. Answer with JSON:
   specific: say what was said, with its names and numbers (the unit, the place, the radio or antenna and its make
   and model, the band, the net), never only "a person discusses plans". Amateur traffic has no call to sum up:
   say what they're talking about, in up to two sentences. Say what happened, don't quote the words back ("The
-  speaker says 'Receive one.'"): an acknowledgment, a greeting or a bare unit number is ""
-- incident: the kind of call in a few words ("motor vehicle crash", "structure fire"), or ""
+  speaker says 'Receive one.'"): an acknowledgment, a greeting or a bare unit number is "". Dispatch naming units,
+  a kind of call and an address is sending them: "Engine 16 and Ladder 11 are sent to a cardiac disorder at 35
+  Second Street", not "Engine 16 reports"
+- incident: the kind of call in a few words ("motor vehicle crash", "structure fire"), or "". When dispatch names
+  one, keep its words: "a cardiac disorder" stays that, never "cardiac arrest"
 - service: who is talking: "police", "fire", "ems", "works" (public works, highway, utilities, transit), "amateur"
   (ham radio), or "other". When the channel's service is given with its name, that's who talks on it: answer it
   unless the transmission is plainly another service (police heard on a fire channel). Letters read out ("Sierra
@@ -155,7 +158,8 @@ as one, never a house, apartment or unit number.
 Dispatch logs the time on the 24-hour clock ("en route 1447" is en route at 2:47 PM, "back in quarters 0555"). Write
 a time on the 12-hour clock, with AM or PM: "at 2:47 PM", never "at 14:47" or "at 1447".
 Times listed after the transmission are numbers said that are the time it was said: never a road, route, address or
-unit. Speech recognition writes "en route" as "in route" and "on scene" as "on seen".
+unit. Speech recognition writes "en route" as "in route", "on scene" as "on seen", "Ladder" as "Letter" or
+"Lateral", and "box" as "Fox" or "Xbox".
 Fire alarm boxes listed after the transmission are the street box nearest the call, said by its number and the
 corner it's on ("nearest box 2449, Amory and Addison Street"). The number is the box's, never a house number: don't
 make an address of it.

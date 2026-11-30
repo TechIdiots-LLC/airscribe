@@ -14,6 +14,7 @@
 - UV-Pros over Bumble: a pairing the radio refuses (HCI AUTHENTICATION_FAILURE, after it paired with another dongle) is forgotten and paired afresh, instead of being offered again on every connect, so Remove and Add never helped
 - Findings → the day so far: the overview, which puts the most serious events first, no longer tells them as a story in that order ("the day began with a crash at 6:03 AM. A fall followed at 3:04 AM")
 - Findings: a fire alarm box read out at the end of a fire call ("nearest box 2449, Amory and Addison Street", often heard as "nearest Fox" or "near Xbox") is no longer made into a house address ("2449 Amory Street")
+- Findings: the model keeps the kind of call as dispatch said it ("a cardiac disorder" had become "cardiac arrest"), sums up dispatch sending units as that rather than "Engine 16 reports", and reads "Letter 26" or "Lateral 18" as a Ladder
 - whisper-server that starts and then dies says why: its exit and last lines go to the journal and onto the clip's error, instead of only "connect ECONNREFUSED"
 - _...Add new stuff here..._
 

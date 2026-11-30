@@ -198,6 +198,15 @@ Findings and the day so far write times on the 12-hour clock ("en route at 2:47 
 time it still writes on the 24-hour clock ("at 14:47", "1447 hours") is changed. One that could be either ("9:12")
 is left as written. Findings read before this keep their times.
 
+### Dispatch's words
+
+From a day of real fire dispatch, the model is also told:
+
+- to keep the kind of call as dispatch said it: it had turned "a cardiac disorder" (heart trouble) into "cardiac
+  arrest", and the day's overview repeated it;
+- that dispatch naming units, a call and an address is sending them, not those units reporting;
+- that speech recognition writes "Ladder" as "Letter" or "Lateral", and "box" as "Fox" or "Xbox".
+
 ### Fire alarm boxes
 
 Fire dispatch in cities with street alarm boxes ends a call with the box nearest it: "a cardiac disorder, 125 Amory
