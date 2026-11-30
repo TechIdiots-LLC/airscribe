@@ -383,8 +383,12 @@ get a term heard on police, fire, EMS or amateur radio in one area, and transmis
 channel, as speech recognition wrote them (it mishears words). Answer with JSON:
 - meaning: what it most likely means there, in a few plain words ("all is well, no more help needed",
   "suicidal statements"), or "" when the transmissions don't show it. What it commonly means elsewhere may help,
-  when the transmissions fit it. A unit's name ("Unit 26") means who or what that unit is, if they show it
-- confidence: "high" when the transmissions make it plain, "medium" when they point to it, "low" for a guess`;
+  when the transmissions fit it. A unit's name ("Unit 26") means who or what that unit is, if they show it.
+  Speech recognition mishears, so a term can be an ordinary word misheard: "nearest Fox 1546" is "nearest box", a
+  fire alarm box; "Lateral 18" is "Ladder 18". Say that when it's so ("box, misheard: the fire alarm box nearest
+  the call"). Never fall back on a meaning that would fit any code, such as "all clear"
+- confidence: "high" only when the transmissions make it plain, "medium" when they point to it, "low" for a guess.
+  A meaning from what it commonly means elsewhere, that the transmissions don't show, is at most "low"`;
 const LEARN_SCHEMA = {
   type: 'object',
   properties: { meaning: { type: 'string' }, confidence: { type: 'string', enum: ['low', 'medium', 'high'] } },

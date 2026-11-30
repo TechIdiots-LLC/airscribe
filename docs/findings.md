@@ -309,7 +309,7 @@ reject or remove them there.
 those transmissions and their channels, never its own earlier guess. With nothing waiting to be read, Findings
 does this by itself every 15 minutes, a few terms at a time. **Work out meanings now** does it at once. An answer
 with a meaning becomes a guess, with the model's confidence (low, medium, high). An answer without one stays
-collected, to be asked again after 5 more uses. **Ask again** sends a rejected term back to be collected.
+collected, to be asked again after 5 more uses. **Ask again** sends a rejected term back to be collected. The model is told a term may be an ordinary word misheard ("nearest Fox 1546" is a fire alarm box), not to fall back on a meaning that fits any code ("all clear"), and that a meaning only from what a term means elsewhere is a low-confidence guess: on real traffic it had guessed "Fox" meant all clear, with high confidence.
 
 Each entry shows the transmissions it was said in. **Import or export** reads and writes the known ones, a line
 each: `term = meaning`, with `| channels` after it to keep it to those. Lines starting with `#` are skipped. The

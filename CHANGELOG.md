@@ -15,6 +15,7 @@
 - Findings → the day so far: the overview, which puts the most serious events first, no longer tells them as a story in that order ("the day began with a crash at 6:03 AM. A fall followed at 3:04 AM")
 - Findings: a fire alarm box read out at the end of a fire call ("nearest box 2449, Amory and Addison Street", often heard as "nearest Fox" or "near Xbox") is no longer made into a house address ("2449 Amory Street")
 - Findings: the model keeps the kind of call as dispatch said it ("a cardiac disorder" had become "cardiac arrest"), sums up dispatch sending units as that rather than "Engine 16 reports", and reads "Letter 26" or "Lateral 18" as a Ladder
+- Findings → Local terms: working out a term, the model is told a term may be a word misheard ("nearest Fox" is a fire alarm box), not to fall back on "all clear", and that a meaning the transmissions don't show is a low-confidence guess; it had guessed "Fox" meant all clear, with high confidence
 - whisper-server that starts and then dies says why: its exit and last lines go to the journal and onto the clip's error, instead of only "connect ECONNREFUSED"
 - _...Add new stuff here..._
 
