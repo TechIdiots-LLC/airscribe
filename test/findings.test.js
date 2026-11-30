@@ -647,6 +647,59 @@ test('plates, licenses and names are kept track of, each once, with their calls'
   assert.throws(() => findings.records({ kind: 'roads' }), /plates, licenses or people/);
 });
 
+test('a BOLO is listed, its plate watched for a day, and a later call with the plate found', { skip: !sqlite }, async () => {
+  assert.equal(tidy({ bolo: '  white Ford F-150  ' }).bolo, 'white Ford F-150');
+  assert.equal(tidy({}).bolo, '', 'none said');
+  const answer = { summary: 'BOLO for a stolen F-150.', bolo: 'white Ford F-150, plate 4SSR33, stolen', plates: ['4SSR33'], vehicles: ['white Ford F-150'] };
+  const { findings, calls, say, tick, clock } = await setUp({ answer });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0, webhook: 'https://hook.invalid/x' });
+  const bolo = say('All units BOLO a white Ford F-150, Mass Reg 4, Sierra, Sierra, Romeo 33, stolen.', clock());
+  await findings.read(bolo);
+  assert.match(calls[0].body.messages[0].content, /- bolo: when the new transmission asks units to be on the lookout/);
+  assert.ok(calls[0].body.format.required.includes('bolo'));
+  const hook = () => calls.filter((c) => c.url.startsWith('https://hook.invalid')).map((c) => c.body);
+  assert.deepEqual(hook().map((b) => [b.event, b.bolo, b.plates]), [['airscribe.findings.bolo', answer.bolo, ['4SSR33']]],
+    'posted once, and its own call isn’t a match of its watch');
+  const [w] = findings.watches();
+  assert.deepEqual([w.term, w.bolo_id, w.expires_at], ['4SSR33', bolo, clock() + 24 * 3600_000]);
+  await findings.read(bolo);
+  assert.equal(hook().length, 1, 'read again: not posted again');
+  assert.equal(findings.watches().length, 1, 'nor watched twice');
+
+  // A car runs the plate an hour later, on another channel
+  tick(3600_000);
+  Object.assign(answer, { summary: 'Car 12 runs 4SSR33.', bolo: '', vehicles: [] });
+  const seen = say('Car 12 running Mass Reg 4, Sierra, Sierra, Romeo 33.', clock(), 'PD F2 West');
+  await findings.read(seen);
+  assert.deepEqual(hook().map((b) => [b.event, b.term, b.note]), [['airscribe.findings.bolo', undefined, undefined],
+    ['airscribe.findings.watch', '4SSR33', 'BOLO: white Ford F-150, plate 4SSR33, stolen']]);
+  const { bolos } = findings.bolos();
+  assert.deepEqual(bolos.map((b) => [b.id, b.bolo, b.plates, b.later, b.watches.map((x) => x.term)]),
+    [[bolo, 'white Ford F-150, plate 4SSR33, stolen', ['4SSR33'], [seen], ['4SSR33']]]);
+  assert.equal(findings.bolos({ q: 'F-150' }).bolos.length, 1);
+  assert.equal(findings.bolos({ q: '4ssr' }).bolos.length, 1, 'by some of its plate');
+  assert.equal(findings.bolos({ q: 'Honda' }).bolos.length, 0);
+
+  // Watched for good when an admin asks; otherwise gone after a day
+  tick(24 * 3600_000);
+  assert.equal(findings.watches().length, 0, 'ended');
+  findings.sweep();
+  assert.equal(findings.db.prepare('SELECT count(*) AS n FROM finding_watches').get().n, 0, 'swept');
+  assert.equal(findings.results({ hits: true }).length, 1, 'the match stays with its finding');
+});
+
+test('an admin watching a BOLO’s plate keeps it watched for good', { skip: !sqlite }, async () => {
+  const answer = { summary: 'BOLO.', bolo: 'grey Audi, plate 4SSR33', plates: ['4SSR33'] };
+  const { findings, say, tick, clock } = await setUp({ answer });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0 });
+  await findings.read(say('BOLO grey Audi, Mass Reg 4, Sierra, Sierra, Romeo 33.', clock()));
+  findings.addWatch({ term: '4SSR33' });
+  assert.deepEqual(findings.watches().map((w) => [w.term, w.expires_at]), [['4SSR33', null]]);
+  tick(48 * 3600_000);
+  findings.sweep();
+  assert.equal(findings.watches().length, 1);
+});
+
 test('with the model down, the error is kept and watches still see the transcript', { skip: !sqlite }, async () => {
   const { findings, say, clock, tick } = await setUp({ fail: true });
   findings.save({ enabled: true, url: 'http://llm.invalid:11434', keepDays: 2 });

@@ -979,6 +979,8 @@ export function createApp({ manager, store, sidecar, config, dataDir, updates, c
     api.get('/admin/findings/watches', admin, answer(() => findings.watches()));
     // Plates, licenses and names found, with their calls (docs/findings.md#plates-licenses-and-names)
     api.get('/admin/findings/records', admin, answer((req) => findings.records({ kind: req.query.kind, q: req.query.q })));
+    // BOLOs heard, their plates watched for a while, and the calls that found one later (docs/findings.md#bolos)
+    api.get('/admin/findings/bolos', admin, answer((req) => findings.bolos({ q: req.query.q })));
     api.post('/admin/findings/digest/run', admin, answer(() => {
       if (!findings.enabled()) throw refuse('turn Findings on first', 400);
       return findings.digest.run();

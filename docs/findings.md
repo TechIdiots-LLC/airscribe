@@ -103,6 +103,7 @@ the new one says, to leave out what isn't said rather than guess, and to answer 
 | `vehicles` | "red Honda Civic" |
 | `people` | Names or descriptions, not unit or badge numbers |
 | `units` | "Engine 2", "Medic 4", "Car 12" |
+| `bolo` | When units are asked to be on the lookout, who or what for and why, in one line: "white Ford F-150, plate 4SSR33, stolen from Elm Street" ([BOLOs](#bolos)) |
 | `corrections` | What the new transmission corrects in an earlier finding (below): `finding`, `field`, `was`, `now` |
 
 Whatever comes back is held to that shape: lists of short strings, plates as 2 to 10 letters and digits.
@@ -429,6 +430,36 @@ names by their words. A name is a person named: the model's people that only des
 female", "the caller", anything with a number) aren't listed. Only admins see it; up to the 500 most recently heard
 are shown, and **look for** narrows them to those with some letters.
 
+### BOLOs
+
+When a transmission asks units to be on the lookout (a BOLO, "be on the lookout", "attempt to locate", a broadcast
+for a stolen or wanted vehicle or a missing or wanted person), the model says who or what to look for and why
+(`bolo`), with the plate, vehicle and people in their own fields as always. Then:
+
+- **Its plates are watched for 24 hours**, as watches of their own (the note says `BOLO: …`, and the watch list says
+  until when). A later call that runs or spots the plate, on any channel, is a watch match, posted to the webhook as
+  any is. The BOLO's own call isn't a match. A plate already watched stays as it was; a BOLO said again makes its
+  watch last 24 hours from then. When a watch ends it's removed at the next hourly sweep, and its matches stay
+  with their findings.
+- **The BOLO itself is posted to the webhook**, once, the first time it's read:
+
+  ```json
+  {
+    "event": "airscribe.findings.bolo",
+    "bolo": "white Ford F-150, plate 4SSR33, stolen from Elm Street",
+    "plates": ["4SSR33"], "vehicles": ["white Ford F-150"], "people": [],
+    "transmission": { "id": 4830, "startedAt": "…", "channel": "Holden PD", "text": "…", "summary": "…", "incident": "…" }
+  }
+  ```
+
+**Admin → Findings → BOLOs** lists them, newest first: what to look for, when and on which channel, its plates
+with their watches, **the call** (its transcript and clip), and the calls that found one of its plates later.
+**Watch** beside a plate, or adding the same plate on the watch list, keeps it watched for good. **look for**
+narrows the list by words or some of a plate. A BOLO goes when its finding does (Keep for … days).
+
+A BOLO without a plate ("a male in a red hoodie, last seen on Main Street") is listed, but nothing is watched for it:
+a description matches too much to be a useful watch. Add a watch by hand for a word that's distinctive.
+
 ### Sharing what it did
 
 To look into what the model gets wrong, an admin can download what it was given and what came of it: **Export the
@@ -467,6 +498,7 @@ The same, for scripts. Reading takes any signed-in user's token or session; the 
 | `POST /api/admin/findings/backfill` | `{hours}`: read the transmissions of the last `hours` |
 | `GET /api/admin/findings/results` | `?q=&hits=1&before=&limit=&ids=`: findings, newest first; `ids` for those listed |
 | `GET`, `POST /api/admin/findings/watches`; `DELETE …/watches/:id` | the watch list |
+| `GET /api/admin/findings/bolos` | `?q=`: BOLOs heard, newest first, each with `bolo`, `plates`, `vehicles`, `people`, its plates' `watches` (`expiresAt`) and the `later` transmissions that found a plate |
 | `GET /api/admin/findings/records` | `?kind=plates\|licenses\|people&q=`: each found once, with `count`, `first`, `last`, `channels`, its transmissions' `ids` (up to 100) and whether it's `watched`; `more` when there were over 500 |
 | `GET`, `POST /api/admin/findings/terms`; `PUT`, `DELETE …/terms/:id` | local terms, and their counts; `{term, meaning, channels}`; `{meaning, channels, status}` |
 | `DELETE /api/admin/findings/terms?status=` | `candidate` or `rejected`: delete every term collected, or rejected |

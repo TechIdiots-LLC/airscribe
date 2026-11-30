@@ -548,6 +548,16 @@
     </div>
     <p class="meta" id="rc-status" role="status"></p>
     <ul id="rc-list" class="user-list"></ul>
+    <h4>BOLOs</h4>
+    <p class="meta">Each call asking units to be on the lookout (a BOLO, an attempt to locate, a stolen car), with what
+      to look for. Its plates are watched for a day, so a later call that runs or spots one is a watch match, posted to
+      the webhook; the BOLO itself is posted too. <strong>Watch</strong> keeps a plate watched for good.</p>
+    <div class="row wrap">
+      <input id="bl-q" size="16" placeholder="look for" spellcheck="false">
+      <button id="bl-show">Show</button>
+    </div>
+    <p class="meta" id="bl-status" role="status"></p>
+    <ul id="bl-list" class="user-list"></ul>
     <p class="meta">What it finds, and the watch list, are on the <button class="link" data-view="findings">Findings</button> tab.</p>
   </div>
 </section>

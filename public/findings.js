@@ -60,6 +60,7 @@ function foundList(found, marked = new Set()) {
     .filter(([k]) => found?.[k]?.length)
     .map(([k, label]) => el('div', { className: 'meta' }, `${label}: `,
       ...found[k].flatMap((v, i) => [i ? ', ' : '', marked.has(v) ? el('mark', {}, v) : v])));
+  if (found?.bolo) rows.unshift(el('div', { className: 'meta' }, el('strong', {}, 'BOLO: '), found.bolo));
   return el('div', {}, ...rows);
 }
 
@@ -197,6 +198,7 @@ async function load() {
     sayIn('fd-prompts-status', e.message, true);
   }
   loadRecords();
+  loadBolos();
 }
 
 // ---- Plates, licenses and names -------------------------------------------------
@@ -256,6 +258,76 @@ function recordRow(e) {
 $('rc-show').onclick = loadRecords;
 $('rc-kind').onchange = loadRecords;
 $('rc-q').onkeydown = (ev) => { if (ev.key === 'Enter') loadRecords(); };
+
+// ---- BOLOs ----------------------------------------------------------------------
+
+async function loadBolos() {
+  try {
+    const r = await api(`/admin/findings/bolos?q=${encodeURIComponent($('bl-q').value.trim())}`);
+    const n = r.bolos.length;
+    sayIn('bl-status', n
+      ? `${r.more ? 'The latest ' : ''}${n} BOLO${n === 1 ? '' : 's'}, newest first.`
+      : `No BOLOs heard${$('bl-q').value.trim() ? ' like that' : ' yet'}.`);
+    $('bl-list').replaceChildren(...r.bolos.map(boloRow));
+  } catch (e) {
+    sayIn('bl-status', e.message, true);
+  }
+}
+
+/** A list of findings that opens on a click: the BOLO's own call, or the calls that found its plate later. */
+function callsButton(label, ids) {
+  const list = el('ul', { className: 'user-list dg-findings', hidden: true });
+  const open = el('button', {
+    className: 'link',
+    onclick: async () => {
+      list.hidden = !list.hidden;
+      if (list.hidden || list.dataset.loaded) return;
+      list.dataset.loaded = '1';
+      try {
+        const rows = await api(`/admin/findings/results?ids=${ids.join(',')}&limit=100`);
+        list.replaceChildren(...(rows.length ? rows.map(resultRow) : [el('li', { className: 'meta' }, 'Those findings are gone.')]));
+      } catch (err) {
+        list.replaceChildren(el('li', { className: 'error' }, err.message));
+      }
+    },
+  }, label);
+  return [open, list];
+}
+
+/** One BOLO: what to look for, its call, the plates' watches, and later calls that found a plate. */
+function boloRow(b) {
+  const [own, ownList] = callsButton('the call', [b.id]);
+  const [later, laterList] = b.later.length
+    ? callsButton(`plate heard again in ${b.later.length} call${b.later.length === 1 ? '' : 's'}`, b.later) : ['', ''];
+  const watched = new Map(b.watches.map((w) => [w.term.toUpperCase(), w]));
+  const plates = b.plates.map((p) => {
+    const w = watched.get(p.toUpperCase());
+    return el('span', {}, ' ', el('strong', {}, p), ' ', w
+      ? el('span', { className: 'pill' }, w.expiresAt ? `watched until ${new Date(w.expiresAt).toLocaleString()}` : 'watched')
+      : el('button', {
+        className: 'link',
+        onclick: async () => {
+          try {
+            await api('/admin/findings/watches', { method: 'POST', body: { term: p, note: `BOLO: ${b.bolo}` } });
+            await loadBolos();
+            loadWatches().catch(() => {});
+          } catch (err) {
+            sayIn('bl-status', err.message, true);
+          }
+        },
+      }, 'Watch'));
+  });
+  const also = [...b.vehicles, ...b.people].join(', ');
+  return el('li', {},
+    el('div', { className: 'radio-head' }, el('strong', {}, b.bolo)),
+    el('div', { className: 'meta' }, `${new Date(b.at).toLocaleString()} · ${b.channel ?? 'channel unknown'}`, also ? ` · ${also}` : ''),
+    b.plates.length ? el('div', { className: 'meta' }, 'Plates:', ...plates) : '',
+    el('div', { className: 'row wrap' }, own, later),
+    ownList, laterList);
+}
+
+$('bl-show').onclick = loadBolos;
+$('bl-q').onkeydown = (ev) => { if (ev.key === 'Enter') loadBolos(); };
 
 // ---- Prompts --------------------------------------------------------------------
 
@@ -524,6 +596,8 @@ async function loadWatches() {
       el('strong', {}, w.term),
       w.note ? el('span', { className: 'meta' }, ` ${w.note}`) : '',
       el('span', { className: 'pill' }, `${w.hits} match${w.hits === 1 ? '' : 'es'}`),
+      w.expires_at ? el('span', { className: 'pill', title: 'A BOLO’s plate: watched for a day after the BOLO' },
+        `until ${new Date(w.expires_at).toLocaleString()}`) : '',
       !isAdmin ? '' : el('button', {
         className: 'link',
         onclick: async () => {

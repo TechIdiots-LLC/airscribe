@@ -58,6 +58,7 @@ const CODED = new Set(['plates', 'licenses']);
 /** What Admin → Findings → Plates, licenses and names keeps track of. */
 const RECORDS = ['plates', 'licenses', 'people'];
 const RECORDS_MAX = 500;
+const BOLO_HOURS = 24;              // a BOLO's plate is watched this long
 // A person described, not named: "89-year-old female", "the caller", "male in his 50s"
 const DESCRIBED = /\d|\b(males?|females?|man|woman|men|women|boys?|girls?|child|children|kids?|juveniles?|patients?|subjects?|suspects?|callers?|drivers?|operators?|party|parties|residents?|persons?|people|individuals?|victims?|officers?|pedestrians?|occupants?|owners?|elderly|year|years|old|teens?|teenagers?|adults?|infants?|baby|unknown|someone|gentleman|lady|guy|mother|father|son|daughter|wife|husband|neighbou?rs?|friends?|staff|employees?|crew|units?|dispatch|dispatcher|control|net|station)\b/i;
 /** Whether one of the model's people is a name. */
@@ -84,6 +85,7 @@ export const SCHEMA = {
     incident: { type: 'string' },
     service: { type: 'string', enum: SERVICES },
     again: { type: 'string', enum: ['', ...AGAIN_WHY] },
+    bolo: { type: 'string' },
     terms: { type: 'array', items: { type: 'string' } },
     ...Object.fromEntries(LISTS.map((k) => [k, { type: 'array', items: { type: 'string' } }])),
     corrections: {
@@ -97,7 +99,7 @@ export const SCHEMA = {
       },
     },
   },
-  required: ['summary', 'incident', 'service', 'again', 'terms', ...LISTS, 'corrections'],
+  required: ['summary', 'incident', 'service', 'again', 'bolo', 'terms', ...LISTS, 'corrections'],
 };
 
 const SYSTEM = `You read transcripts of radio traffic (police, fire, EMS, public works, amateur radio), made by speech
@@ -140,6 +142,10 @@ said. Answer with JSON:
 - again: when a detail that matters seems misheard, so hearing the clip again could get it: "plate" (a plate only
   partly heard), "number" (a house or unit number unclear), "road" (a road's or place's name that doesn't sound
   right); otherwise ""
+- bolo: when the new transmission asks units to be on the lookout for someone or something (a BOLO, "be on the
+  lookout", "attempt to locate", a broadcast for a stolen or wanted vehicle or a missing or wanted person), who or
+  what to look for and why, in one short line ("white Ford F-150, plate 4SSR33, stolen from Elm Street"); put its
+  plate, vehicle and people in their fields too. Otherwise ""
 - terms: codes and local words in the new transmission whose meaning here you don't know, as said ("Q5",
   "Section 12", "Code 7"), and none that local terms listed with it explain; usually []
 Use [] or "" for anything not said. Never guess: leave out what the text doesn't say.
@@ -191,7 +197,11 @@ Examples (fields not shown are [] or ""):
    Times said in it: 1447 (2:47 PM)
    {"summary": "Dispatch shows Engine 3 en route at 2:47 PM.", "service": "fire", "units": ["Engine 3"]}
 7. New transmission: "Operator is going to be Mass OLN Sierra 590-864-13."
-   {"summary": "Dispatch gives the operator's Mass license, S59086413.", "service": "police", "licenses": ["S59086413"]}`;
+   {"summary": "Dispatch gives the operator's Mass license, S59086413.", "service": "police", "licenses": ["S59086413"]}
+8. New transmission: "All units BOLO a white Ford F-150, Mass 4 Sierra Sierra Romeo 33, stolen out of Elm Street."
+   {"summary": "Dispatch asks all units to look out for a white Ford F-150, plate 4SSR33, stolen from Elm Street.",
+    "service": "police", "bolo": "white Ford F-150, plate 4SSR33, stolen from Elm Street", "plates": ["4SSR33"],
+    "vehicles": ["white Ford F-150"]}`;
 
 // ---- Matching -------------------------------------------------------------
 
@@ -277,6 +287,7 @@ export function tidy(raw) {
   const out = {
     summary: twelveHour(str(o.summary)), incident: str(o.incident, 80), service: serviceOf(o.service),
     again: AGAIN_WHY.includes(o.again) ? o.again : '',
+    bolo: str(o.bolo, 200),
     terms: [...new Set((Array.isArray(o.terms) ? o.terms : []).map((v) => str(v, 40)).filter(Boolean))].slice(0, 5),
   };
   for (const k of LISTS) {
@@ -485,6 +496,10 @@ export class Findings {
     if (!cols.has('copy_of')) this.db.exec('ALTER TABLE findings ADD COLUMN copy_of INTEGER');
     // Why the clip was last sent to be heard again
     if (!cols.has('again')) this.db.exec('ALTER TABLE findings ADD COLUMN again TEXT');
+    // A BOLO's plate, watched for a while: when it ends, and the BOLO's transmission
+    const wcols = new Set(this.db.prepare('PRAGMA table_info(finding_watches)').all().map((c) => c.name));
+    if (!wcols.has('expires_at')) this.db.exec('ALTER TABLE finding_watches ADD COLUMN expires_at INTEGER');
+    if (!wcols.has('bolo_id')) this.db.exec('ALTER TABLE finding_watches ADD COLUMN bolo_id INTEGER');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS finding_corrections (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1068,6 +1083,7 @@ export class Findings {
     }
     // Deleted while the model read it
     if (!this.store.hasTransmission(id)) return;
+    const wasBolo = this.db.prepare("SELECT json_extract(result, '$.bolo') AS bolo FROM findings WHERE transmission_id = ?").get(id);
     // Read again: corrections made to what it found before don't apply to the new answer
     this.db.prepare('DELETE FROM finding_corrections WHERE transmission_id = ?').run(id);
     this.db.prepare(`INSERT INTO findings (transmission_id, status, model, result, error, sent, usage, created_at)
@@ -1079,6 +1095,7 @@ export class Findings {
         usage ? JSON.stringify(usage) : null, this.now());
     // Watches see the transcript even when the model failed
     await this.watch(t, text, found);
+    if (found?.bolo) await this.lookOut(t, text, found, !wasBolo?.bolo);
     if (found?.corrections.length) await this.correct(id, found.corrections, new Set(findings.map((f) => f.id)));
     if (found) this.hearAgain(id, found, firsts, near);
   }
@@ -1274,16 +1291,100 @@ export class Findings {
     return { kind, records, more: out.size > RECORDS_MAX };
   }
 
+  /**
+   * BOLOs heard, newest first: what to look for, its plates, vehicles and people, the plates' watches, and the
+   * later calls that found one of its plates.
+   * @param {{q?: string}} o - Some of its words or a plate, to look for.
+   * @returns {{bolos: object[], more: boolean}}
+   */
+  bolos({ q = '' } = {}) {
+    const want = String(q ?? '').trim().slice(0, 100);
+    const rows = this.db.prepare(`
+      SELECT t.id, t.started_at AS at, t.channel_name AS channel, f.result
+        FROM findings f JOIN transmissions t ON t.id = f.transmission_id
+       WHERE f.status = 'done' AND coalesce(json_extract(f.result, '$.bolo'), '') != ''
+       ORDER BY t.started_at DESC`).all();
+    const later = this.db.prepare(`
+      SELECT DISTINCT t.id FROM findings f JOIN transmissions t ON t.id = f.transmission_id, json_each(f.result, '$.plates') j
+       WHERE f.status = 'done' AND j.value = ? AND t.started_at > ? AND t.id != ? ORDER BY t.started_at LIMIT 100`);
+    const watchesOf = this.db.prepare(`SELECT id, term, expires_at FROM finding_watches
+                                        WHERE bolo_id = ? AND (expires_at IS NULL OR expires_at > ?)`);
+    const out = [];
+    for (const r of rows) {
+      const found = JSON.parse(r.result);
+      const said = [found.bolo, ...found.plates ?? [], ...found.vehicles ?? [], ...found.people ?? []].join(' ');
+      if (want && !` ${words(said)} `.includes(` ${words(want)} `) && !(found.plates ?? []).some((p) => compact(p).includes(compact(want)))) continue;
+      const seen = [...new Set((found.plates ?? []).flatMap((p) => later.all(p, r.at, r.id).map((x) => x.id)))];
+      out.push({
+        id: r.id, at: r.at, channel: r.channel, bolo: found.bolo, summary: found.summary ?? '',
+        plates: found.plates ?? [], vehicles: found.vehicles ?? [], people: found.people ?? [],
+        watches: watchesOf.all(r.id, this.now()).map((w) => ({ id: w.id, term: w.term, expiresAt: w.expires_at })),
+        later: seen,
+      });
+      if (out.length > RECORDS_MAX) break;
+    }
+    return { bolos: out.slice(0, RECORDS_MAX), more: out.length > RECORDS_MAX };
+  }
+
+  /**
+   * A BOLO heard: each of its plates watched for BOLO_HOURS (a plate already watched is left, or its BOLO watch
+   * made longer), and, the first time it's read, posted to the webhook.
+   * @param {{id: number, started_at: number, channel_name: string|null}} t - The transmission.
+   * @param {string} text - Its transcript.
+   * @param {object} found - What the model found, with its bolo.
+   * @param {boolean} isNew - Not a BOLO when it was read before.
+   */
+  async lookOut(t, text, found, isNew) {
+    const until = this.now() + BOLO_HOURS * 3600_000;
+    const live = this.db.prepare(`SELECT id, term, expires_at FROM finding_watches
+                                   WHERE expires_at IS NULL OR expires_at > ?`).all(this.now());
+    for (const plate of found.plates ?? []) {
+      const had = live.find((w) => compact(w.term) === compact(plate));
+      if (had) {
+        if (had.expires_at) this.db.prepare('UPDATE finding_watches SET expires_at = max(expires_at, ?) WHERE id = ?').run(until, had.id);
+        continue;
+      }
+      this.db.prepare('INSERT INTO finding_watches (term, note, created_at, expires_at, bolo_id) VALUES (?, ?, ?, ?, ?)')
+        .run(plate, `BOLO: ${found.bolo}`.slice(0, 200), this.now(), until, t.id);
+    }
+    const hook = this.get('webhook');
+    if (!isNew || !hook) return;
+    try {
+      await this.fetch(hook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          event: 'airscribe.findings.bolo',
+          bolo: found.bolo, plates: found.plates ?? [], vehicles: found.vehicles ?? [], people: found.people ?? [],
+          transmission: {
+            id: t.id, startedAt: new Date(t.started_at).toISOString(), channel: t.channel_name,
+            text, summary: found.summary ?? '', incident: found.incident ?? '',
+          },
+        }),
+      });
+    } catch (e) {
+      console.error(`[findings] webhook: ${e.message}`);
+    }
+  }
+
   watches() {
-    return this.db.prepare(`SELECT w.id, w.term, w.note, w.created_at,
+    return this.db.prepare(`SELECT w.id, w.term, w.note, w.created_at, w.expires_at, w.bolo_id,
                                    (SELECT count(*) FROM finding_hits h WHERE h.watch_id = w.id) AS hits
-                              FROM finding_watches w ORDER BY w.term COLLATE NOCASE`).all();
+                              FROM finding_watches w WHERE w.expires_at IS NULL OR w.expires_at > ?
+                             ORDER BY w.term COLLATE NOCASE`).all(this.now());
   }
 
   addWatch({ term, note } = {}) {
     const t = String(term ?? '').trim();
     if (!words(t)) throw fail('give something to watch for');
     if (t.length > 100) throw fail('that’s too long to watch for');
+    // A BOLO's plate watched for a while: watched for good from now
+    const temp = this.db.prepare('SELECT id FROM finding_watches WHERE expires_at > ? AND term = ? COLLATE NOCASE').get(this.now(), t);
+    if (temp) {
+      this.db.prepare('UPDATE finding_watches SET expires_at = NULL WHERE id = ?').run(temp.id);
+      return this.watches().find((w) => w.id === temp.id);
+    }
     const n = String(note ?? '').trim().slice(0, 200) || null;
     const { lastInsertRowid } = this.db.prepare('INSERT INTO finding_watches (term, note, created_at) VALUES (?, ?, ?)')
       .run(t, n, this.now());
@@ -1305,7 +1406,11 @@ export class Findings {
    */
   async watch(t, text, found) {
     const hits = [];
-    for (const w of this.db.prepare('SELECT id, term, note FROM finding_watches').all()) {
+    const live = this.db.prepare(`SELECT id, term, note, bolo_id FROM finding_watches
+                                   WHERE expires_at IS NULL OR expires_at > ?`).all(this.now());
+    for (const w of live) {
+      // A BOLO's own call isn't a sighting of it
+      if (w.bolo_id === t.id) continue;
       const m = matchTerm(w.term, text, found);
       if (!m) continue;
       const r = this.db.prepare(`INSERT OR IGNORE INTO finding_hits (watch_id, transmission_id, term, field, value, created_at)
@@ -1551,6 +1656,8 @@ export class Findings {
     this.db.prepare(`DELETE FROM findings WHERE created_at < ?
                        OR transmission_id NOT IN (SELECT id FROM transmissions)`).run(cutoff);
     this.db.prepare('DELETE FROM finding_notes WHERE transmission_id NOT IN (SELECT transmission_id FROM findings)').run();
+    // A BOLO's watches once they've ended; their matches stay with the findings
+    this.db.prepare('DELETE FROM finding_watches WHERE expires_at IS NOT NULL AND expires_at <= ?').run(this.now());
     this.digest.sweep(cutoff);
   }
 
