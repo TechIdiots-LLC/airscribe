@@ -190,6 +190,15 @@ Findings and the day so far write times on the 12-hour clock ("en route at 2:47 
 time it still writes on the 24-hour clock ("at 14:47", "1447 hours") is changed. One that could be either ("9:12")
 is left as written. Findings read before this keep their times.
 
+### Fire alarm boxes
+
+Fire dispatch in cities with street alarm boxes ends a call with the box nearest it: "a cardiac disorder, 125 Amory
+Street, Roxbury. Nearest box 2449, Amory and Addison Street, 1001". Speech recognition writes "box" as "Fox", "Xbox",
+"U.S. Fox" or "S-Box", and in a day of real traffic the model made a house number of the box's in one call in five
+("2449 Amory Street"). So `src/boxes.js` reads a number of 3 to 5 digits after "box" or one of those, except on an
+amateur channel. The numbers go to the model after the transmission ("Fire alarm boxes said in it: 2449"), and an
+address the model writes with a box's number as its house number is taken out, shown as **Left out, a fire alarm box**.
+
 ### Hearing a clip again
 
 Hearing the same clip with the same engine gives the same words, so a clip is heard again *told which words to

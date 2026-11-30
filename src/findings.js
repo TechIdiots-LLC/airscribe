@@ -15,6 +15,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { boxesIn, withoutBoxes } from './boxes.js';
 import { isStatic } from './quality.js';
 import { heardValue, onlyHeard, said as heardIn } from './heard.js';
 import { cuedIn, numerals, phonetic, platesIn, plausible, readPlates, variant } from './plates.js';
@@ -150,6 +151,9 @@ Dispatch logs the time on the 24-hour clock ("en route 1447" is en route at 2:47
 a time on the 12-hour clock, with AM or PM: "at 2:47 PM", never "at 14:47" or "at 1447".
 Times listed after the transmission are numbers said that are the time it was said: never a road, route, address or
 unit. Speech recognition writes "en route" as "in route" and "on scene" as "on seen".
+Fire alarm boxes listed after the transmission are the street box nearest the call, said by its number and the
+corner it's on ("nearest box 2449, Amory and Addison Street"). The number is the box's, never a house number: don't
+make an address of it.
 Radio talk is short and plain. Keep to its words: don't fill in what a short transmission leaves out.
 
 Examples (fields not shown are [] or ""):
@@ -728,7 +732,7 @@ export class Findings {
    *   numbers said, checked (Roads.checkAddresses).
    * @returns {string} The user message.
    */
-  message(text, context = [], { channel = null, roads = [], static: noisy = false, others = [], readings = [], findings = [], plates = [], times = [], service = null, terms = [], note = null, places = [], addresses = [] } = {}) {
+  message(text, context = [], { channel = null, roads = [], static: noisy = false, others = [], readings = [], findings = [], plates = [], times = [], boxes = [], service = null, terms = [], note = null, places = [], addresses = [] } = {}) {
     const said = (c) => (typeof c === 'string' ? c : `${c.static ? '(heard through static) ' : ''}${c.text}`);
     const where = (c) => `[${c.channel ?? 'channel unknown'}, ${c.ago < 60_000 ? 'under a minute' : `${Math.round(c.ago / 60_000)} min`} before] `;
     const found = (f) => [f.found.summary, ...LISTS.filter((k) => f.found[k]?.length).map((k) => `${k}: ${f.found[k].join(', ')}`),
@@ -747,6 +751,7 @@ export class Findings {
         .join('\n')}` : '',
       plates.length ? `\nPlates spelled out in it: ${plates.join(', ')}` : '',
       times.length ? `\nTimes said in it: ${times.map((x) => `${x.said} (${x.clock})`).join(', ')}` : '',
+      boxes.length ? `\nFire alarm boxes said in it: ${boxes.join(', ')}` : '',
       addresses.length ? `\nAddresses said, checked against the map: ${addresses.map((a) => (a.there
         ? `${a.number} ${a.road} is there` : `${a.number} ${a.road} isn't (its numbers run ${a.low} to ${a.high})`)).join('; ')}` : '',
       ...termLines(terms),
@@ -1011,8 +1016,9 @@ export class Findings {
         .filter((p) => begun.includes(p) || open || begun.some((q) => variant(p, q)));
       const terms = this.glossary.said(firsts, t.channel_name);
       const times = timesIn(firsts, t.started_at);
+      const boxes = amateur ? [] : boxesIn(firsts);
       sent = this.message(text, context, {
-        channel: t.channel_name, service: ch?.service, roads, static: isStatic(t.snr_db), others, readings, findings, plates, times, terms,
+        channel: t.channel_name, service: ch?.service, roads, static: isStatic(t.snr_db), others, readings, findings, plates, times, boxes, terms,
         places: spots, addresses: checked, note: this.noteOf(id)?.note ?? null,
       });
       ({ found, usage } = await this.send(sent, {
@@ -1025,7 +1031,7 @@ export class Findings {
       // Only what this transmission said: a road the model put right counts if it's one near that sounds like it
       near = hint(firsts.join(' '));
       const missing = new Set(checked.filter((c) => !c.there).map((c) => `${c.number} ${c.key}`));
-      found = withoutTimes(withPlates(onlyHeard(found, heardIn(firsts, near)), plates, { cued: firsts.some(cuedIn), amateur }), times, missing);
+      found = withoutBoxes(withoutTimes(withPlates(onlyHeard(found, heardIn(firsts, near)), plates, { cued: firsts.some(cuedIn), amateur }), times, missing), boxes);
       // The channel's service over a guess: phonetic letters read as a ham, or "other" on a dispatch channel. A
       // service the model names on a channel of another (police on a fire channel) can be right, so it stays
       if (ch && (ch.service === 'amateur' || ['amateur', 'other'].includes(found.service))) found.service = ch.service;

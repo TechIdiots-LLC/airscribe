@@ -291,6 +291,8 @@ function leftOut(unheard) {
       'The model put these in plates: a unit, an apartment, a callsign, or another reading of a plate read out'),
     ...line(unheard.filter((u) => u.why === 'time'), 'Left out, a time',
       'A number said that’s the time it was said, on the 24-hour clock ("en route 1447"), not a road or an address'),
+    ...line(unheard.filter((u) => u.why === 'box'), 'Left out, a fire alarm box',
+      'The number of the street box nearest the call ("nearest box 2449"), not a house number'),
   ];
 }
 
