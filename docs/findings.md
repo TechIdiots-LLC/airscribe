@@ -357,9 +357,10 @@ The Findings tab shows the reading prompt as written, braces included, and the e
 
 - **Each hour.** A few minutes after an hour is over, once its transmissions have been read (Findings waits
   **Wait for other engines** for them, plus 5 minutes), its findings go to the model 60 at a time, a channel's
-  together. The model picks out what happened: one item for each call or conversation, a plain sentence, citing
-  the findings it came from. Routine traffic is left out. For ham traffic, the item says what was talked about.
-  A note on a finding goes with it.
+  together, each with its summary, call type, addresses, units, plates, vehicles and people. The model picks out
+  what happened: one item for each call or conversation, in one to three sentences on what was actually said
+  (who called, what they reported, what units did, how it ended), citing the findings it came from. Routine
+  traffic is left out. For ham traffic, the item says what was talked about. A note on a finding goes with it.
 - **Grounded in the findings.** An item has to name at least one of the findings it was given, or it's dropped.
   Its channel, radio and service are taken from those findings, not from what the model says.
   One whose findings an earlier item of the hour already names is a repeat, and left out: a model going round

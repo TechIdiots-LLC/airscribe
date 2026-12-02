@@ -18,10 +18,12 @@ const RUN_MS = 5 * 60_000;
 export const HOUR_SYSTEM = `You sum up an hour of radio traffic (police, fire, EMS, public works, amateur radio), from what a
 model found in each transmission. Each line is one finding: its number, channel, time, and what was found, with a
 person's note on it when there is one (trust the note). Answer with JSON:
-- items: what happened this hour, each {"text": one plain, specific sentence (the units, the place, what happened
-  and how it ended, if said; a time with AM or PM, "at 2:47 PM"), "findings": [the numbers of the findings it comes from]}. One item for each call or
-  conversation, however many transmissions it took. Leave out routine traffic (acknowledgments, radio checks, units
-  clearing or going in and out of service) unless it's part of a call. For amateur radio, say what was talked about
+- items: what happened this hour, each {"text": one to three plain sentences on what was actually said: the place,
+  who called and what they reported (descriptions, vehicles, names given), the units and what they did, and how it
+  ended, if said; a time with AM or PM, "at 2:47 PM". "findings": [the numbers of the findings it comes from]}. One
+  item for each call or conversation, however many transmissions it took. Say what was particular about it, never
+  just its kind ("a disturbance call"). Leave out routine traffic (acknowledgments, radio checks, units clearing or
+  going in and out of service) unless it's part of a call. For amateur radio, say what was talked about
   (equipment, antennas, bands, nets, events). Never add what the findings don't say. [] if nothing happened.`;
 const HOUR_SCHEMA = {
   type: 'object',
@@ -178,13 +180,14 @@ export class Digest {
       const line = (r) => {
         const f = r.found;
         const more = [f.incident, f.addresses?.length ? `at ${f.addresses.join('; ')}` : '', f.units?.length ? `units ${f.units.join(', ')}` : '',
-          f.plates?.length ? `plates ${f.plates.join(', ')}` : '', r.note ? `a person's note: ${r.note}` : ''].filter(Boolean).join('; ');
+          f.plates?.length ? `plates ${f.plates.join(', ')}` : '', f.vehicles?.length ? `vehicles ${f.vehicles.join(', ')}` : '',
+          f.people?.length ? `people ${f.people.join(', ')}` : '', r.note ? `a person's note: ${r.note}` : ''].filter(Boolean).join('; ');
         return `#${r.id} [${r.channel_name ?? 'channel unknown'}, ${clock(r.started_at)}] ${f.summary}${more ? ` (${more})` : ''}`;
       };
       const user = `The hour from ${clock(hour)} to ${clock(hour + HOUR)} on ${dayOf(hour)}.\n\nFindings:\n${chunk.map(line).join('\n')}`;
       const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: 8192 });
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
-        const text = twelveHour(String(it?.text ?? '').trim().slice(0, 400));
+        const text = twelveHour(String(it?.text ?? '').trim().slice(0, 700));
         const ids = [...new Set((Array.isArray(it?.findings) ? it.findings : []).map(Number).filter((n) => byId.has(n)))];
         if (!text || !ids.length) continue;
         const cited = ids.map((n) => byId.get(n));
