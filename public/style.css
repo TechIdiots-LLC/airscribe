@@ -408,6 +408,11 @@ main.page-text li { background: none; border: 0; border-radius: 0; padding: 0; m
 
 /* Findings → The day so far */
 .dg-overview { font-size: 15px; line-height: 1.5; margin: 8px 0 12px; }
+.dg-headline { font-weight: 600; margin: 0 0 10px; }
+.dg-part { border-left: 3px solid var(--svc); padding-left: 10px; margin: 10px 0; }
+.dg-part h5 { color: var(--svc); margin: 0 0 4px; font-size: 14px; }
+.dg-points { margin: 0; padding-left: 18px; }
+.dg-points li { margin: 4px 0; }
 #dg-hours details { margin: 6px 0; }
 #dg-hours summary { cursor: pointer; font-weight: 600; }
 .dg-findings { margin-top: 8px; }

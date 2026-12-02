@@ -5,6 +5,7 @@
 - Admin is in tabs: Accounts, Server, Channel lookups, Findings, Roads, Local terms, and Plates, names & BOLOs; it opens on the last one chosen
 - Admin → Plates, names & BOLOs → BOLOs: every call asking units to be on the lookout, with what to look for, the call itself, and later calls that ran or spotted its plate. A BOLO's plates are watched for a day, so a sighting comes to the webhook, and the BOLO itself is posted there too
 - Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
+- Findings → The day so far: the day's overview comes in parts, Police, Fire, EMS, Public works and Amateur, each a list of the day's calls and conversations with what was said in them, under a headline of the day's most serious events; a click on a point opens its transmissions. Each part is its own question to the model, so a busy police day no longer crowds out the rest, and each fits an 8k context
 - Findings → The day so far: each hour's items say what was actually said (who called, what they reported, the vehicles and names given, how it ended) in up to three sentences, instead of one line naming the kind of call
 - _...Add new stuff here..._
 

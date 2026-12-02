@@ -326,8 +326,8 @@ anything. A bigger speech model (large-v3-turbo on a GPU) helps more than a bigg
 
 ### Prompts
 
-The model has four jobs, each with its own instructions: reading each transmission, summing up each hour, writing
-the day's overview, and working out local terms. An admin can rewrite any of them in **Admin → Findings → Prompts**.
+The model has five sets of instructions: reading each transmission, summing up each hour, writing each service's
+part of the day's overview, writing the overview's headline, and working out local terms. An admin can rewrite any of them in **Admin → Findings → Prompts**.
 The answer's fields are asked for separately, and AirScribe checks them, so a rewrite can make the answers worse but
 can't break how they're read. **Reset to default** puts AirScribe's own back. A rewrite is kept in the database, so it
 stays through updates. When AirScribe's own instructions change after you edited them, the prompt says so; your words
@@ -340,7 +340,8 @@ is refused on Save, so a typo can't reach the model:
 | --- | --- |
 | Reading each transmission | `{date}`, the day it was said ("Sunday, November 30, 2026"); `{time}`, when it began ("2:47 PM"); `{channel}`; `{frequency}`, in MHz ("460.3875"); `{service}`, police, fire, ems, works or amateur when it's known; `{radio}`, the radio that heard it |
 | Summing up each hour | `{date}`; `{hour}` ("8:00 AM to 9:00 AM") |
-| The day's overview | `{date}`, the day summed up |
+| The day's overview: each service's part | `{date}`, the day summed up; `{service}`, the part being written (police, fire, EMS, public works, amateur radio, other) |
+| The day's overview: its headline | `{date}` |
 | Working out local terms | `{date}`, today; `{term}`, the term being worked out |
 
 A value that isn't known is written as "unknown". Most of these are already in the message that comes with the
@@ -349,7 +350,7 @@ except `{date}` changes with each transmission. Using one makes the instructions
 server that keeps the start of the last prompt read (Ollama does) has to read them all again, and each transmission
 is slower.
 
-The Findings tab shows the reading prompt as written, braces included, and the export holds all four.
+The Findings tab shows the reading prompt as written, braces included, and the export holds them all.
 
 ## The day so far
 
@@ -366,9 +367,16 @@ The Findings tab shows the reading prompt as written, braces included, and the e
   One whose findings an earlier item of the hour already names is a repeat, and left out: a model going round
   in circles can write the same plate check dozens of times.
 - **The overview.** After each hour, the day's overview is written again from all of the day's items: once for
-  every radio, and once for each radio heard that day. It's 3 to 6 sentences, the most serious first, each with its time, and
-  the model is told not to tell them as a story ("the day began with…") since that isn't the order they happened. With more
-  items than fit (about 10k tokens), those drawn from the most transmissions are kept.
+  every radio, and once for each radio heard that day. It comes in parts, one for each service heard, in this
+  order: Police, Fire, EMS, Public works, Amateur, Other. Each part is its own question, given only that service's
+  items, numbered. The model answers with up to 12 points, the most serious first, each one to three sentences on a
+  call or conversation with what was actually said, citing the items it comes from; routine traffic is one short
+  point at the end. A point that cites none of the items it was given is dropped, and a click on a point's
+  transmissions opens the findings behind it. Last, a short question writes a headline, the day's most serious
+  events in a sentence or two, from the parts. The model is told not to tell them as a story ("the day began
+  with…") since that isn't the order they happened. A part's question holds about 3.5k tokens of items, so with
+  its answer it fits a server set to an 8k context; with more items than that, those drawn from the most
+  transmissions are kept. An overview written before parts came in shows as its paragraph.
 - **Late findings.** If a transmission of an hour already summed up is read late, that hour is summed up again.
   Hours from the last 36 are looked at, up to 6 at a time, the latest first, every 5 minutes when nothing is
   waiting to be read. An hour the model fails on is tried again 30 minutes later; the tab shows the error.
@@ -378,8 +386,9 @@ click on an item's transmissions opens the findings it came from, to read and pl
 overview) or a channel (its items only). How busy each hour and channel was is on Insights, not repeated here.
 Admins can **Update now**, and turn it off with **Sum up each hour** in Admin → Findings.
 
-On 2,500 findings a day that's about 2 questions an hour for the items, plus one overview per radio, a few
-seconds each. Days follow the AirScribe server's time zone: set the container's (`timedatectl set-timezone
+On 2,500 findings a day that's about 2 questions an hour for the items, plus, for every radio and for each one,
+an overview: a question for each service heard and one for its headline, a few seconds each. With two radios hearing
+police, fire and EMS, that's about 12 overview questions an hour. Days follow the AirScribe server's time zone: set the container's (`timedatectl set-timezone
 America/New_York`) or midnight comes at the wrong hour. Digests are kept as long as findings are.
 
 ## Watches

@@ -27,8 +27,16 @@ test('the day so far: each hour summed up once it’s read, then the day’s ove
     const system = body.messages[0].content;
     let content;
     if (system.startsWith('You sum up an hour')) content = answers.shift() ?? { items: [] };
-    else if (system.startsWith('You write the overview')) content = { overview: `Overview of ${body.messages[1].content.split('\n').length - 1} items.` };
-    else content = { summary: body.messages[1].content.match(/New transmission:\n(.*)/)?.[1] ?? '' };
+    else if (system.startsWith('You write one part')) {
+      // A point citing every line it was given, one citing nothing it was given, and one with no words
+      const ids = [...body.messages[1].content.matchAll(/^#(\d+) /gm)].map((m) => Number(m[1]));
+      content = { points: [{ text: `${system.match(/so far: the (.+?) traffic/)[1]}: ${ids.length} items, at 2:47 PM.`, items: [...ids, 9999] },
+        { text: 'Made up.', items: [9999] }, { text: '', items: ids }] };
+    } else if (system.startsWith('You write the opening')) content = { headline: `Headline from ${body.messages[1].content.split('\n- ').length - 1} points.` };
+    else {
+      const said = body.messages[1].content.match(/New transmission:\n(.*)/)?.[1] ?? '';
+      content = { summary: said, service: /engine/.test(said) ? 'fire' : 'police' };
+    }
     return Response.json({ message: { content: JSON.stringify(content) } });
   };
   const manager = new EventEmitter();
@@ -59,14 +67,25 @@ test('the day so far: each hour summed up once it’s read, then the day’s ove
   assert.deepEqual(r, { hours: 1, items: 2, days: ['2026-11-25'] });
   assert.match(asked[before].messages[1].content, new RegExp(`#${a} \\[Fire Dispatch, 1:05 PM\\] engine 3 respond to 12 elm street for smoke`));
   assert.equal(asked[before].format.required.join(), 'items', 'its own schema');
-  assert.equal(asked.length - before, 4, 'the hour, then the overview for every radio and for each of the two');
+  assert.equal(asked.length - before, 8, 'the hour; for every radio a part each for fire and police and a headline; for each radio its part and a headline');
+  assert.match(asked[before + 1].messages[0].content, /the police traffic/, 'the parts in their order, police before fire');
+  assert.match(asked[before + 2].messages[0].content, /the fire traffic/);
+  assert.match(asked[before + 2].messages[1].content, /^#\d+ 1:05 PM \[Fire Dispatch\] Engine 3 went to 12 Elm Street/m, 'items numbered for the points to cite');
+  assert.equal(asked[before + 1].format.required.join(), 'points');
+  assert.equal(asked[before + 3].format.required.join(), 'headline');
 
   const day = findings.digest.day({ day: '2026-11-25' });
-  assert.equal(day.overview.text, 'Overview of 2 items.');
+  assert.equal(day.overview.headline, 'Headline from 2 points.');
+  assert.deepEqual(day.overview.sections, [
+    { service: 'police', points: [{ text: 'police: 1 items, at 2:47 PM.', findings: [c] }] },
+    { service: 'fire', points: [{ text: 'fire: 1 items, at 2:47 PM.', findings: [a, b] }] },
+  ], 'each point opens the transmissions of the items it cites; made-up and empty points dropped');
+  assert.equal(day.overview.text, 'Headline from 2 points.\n\npolice: police: 1 items, at 2:47 PM.\n\nfire: fire: 1 items, at 2:47 PM.');
+  assert.equal(day.overview.items, 2);
   assert.equal(day.throughHour, h13);
   assert.deepEqual(day.hours[0].items.map((i) => [i.channel, i.radio, i.findings]),
     [['Fire Dispatch', 'AA', [a, b]], ['Holden PD', 'BB', [c]]], 'from the findings it names; one not among them dropped');
-  assert.equal(findings.digest.day({ day: '2026-11-25', radio: 'BB' }).overview.text, 'Overview of 1 items.', 'one radio’s own');
+  assert.deepEqual(findings.digest.day({ day: '2026-11-25', radio: 'BB' }).overview.sections.map((x) => x.service), ['police'], 'one radio’s own');
   assert.equal(findings.digest.day({ day: '2026-11-25', channel: 'Holden PD' }).hours[0].items.length, 1);
   assert.equal(findings.digest.day({ day: '2026-11-25', channel: 'Holden PD' }).overview, null, 'a channel has its items, no overview');
   assert.deepEqual(findings.digest.due(), [], 'done');
@@ -102,7 +121,8 @@ test('the day so far: the latest hours first, and one that fails waits rather th
       if (broken && body.messages[1].content.startsWith(`The hour from ${broken}`)) return Response.json({ error: 'out of memory' }, { status: 500 });
       return Response.json({ message: { content: JSON.stringify({ items: [] }) } });
     }
-    if (system.startsWith('You write the overview')) return Response.json({ message: { content: '{"overview":"x"}' } });
+    if (system.startsWith('You write one part')) return Response.json({ message: { content: '{"points":[]}' } });
+    if (system.startsWith('You write the opening')) return Response.json({ message: { content: '{"headline":"x"}' } });
     return Response.json({ message: { content: JSON.stringify({ summary: body.messages[1].content.match(/New transmission:\n(.*)/)?.[1] ?? '' }) } });
   };
   const findings = new Findings({ store, manager: new EventEmitter(), primary: 'base', fetch, now: () => now });

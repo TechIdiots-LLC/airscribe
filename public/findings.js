@@ -534,8 +534,8 @@ $('fd-forget').onclick = async () => {
 
 const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** An item of the day: when, where, what, and the findings it came from, opened on a click. */
-function digestItem(it) {
+/** "N transmissions", which opens those findings below it on a click. */
+function findingsOpener(ids) {
   const list = el('ul', { className: 'user-list dg-findings', hidden: true });
   const open = el('button', {
     className: 'link',
@@ -544,17 +544,37 @@ function digestItem(it) {
       if (list.hidden || list.dataset.loaded) return;
       list.dataset.loaded = '1';
       try {
-        const rows = await api(`/findings/results?ids=${it.findings.join(',')}&limit=100`);
+        const rows = await api(`/findings/results?ids=${ids.slice(0, 100).join(',')}&limit=100`);
         list.replaceChildren(...(rows.length ? rows.map(resultRow) : [el('li', { className: 'meta' }, 'Those findings are gone.')]));
       } catch (e) {
         list.replaceChildren(el('li', { className: 'error' }, e.message));
       }
     },
-  }, `${it.findings.length} transmission${it.findings.length === 1 ? '' : 's'}`);
+  }, `${ids.length} transmission${ids.length === 1 ? '' : 's'}`);
+  return { open, list };
+}
+
+/** An item of the day: when, where, what, and the findings it came from, opened on a click. */
+function digestItem(it) {
+  const { open, list } = findingsOpener(it.findings);
   return el('li', {},
     el('div', { className: 'radio-head' },
       el('span', { className: 'meta' }, `${hhmm(it.at)} · ${it.channel ?? 'channel unknown'}`), servicePill(it.service), open),
     el('div', {}, it.text), list);
+}
+
+/** The day's overview: its headline, then a part for each service, each point opening its transmissions. */
+function digestOverview(ov) {
+  // Written before it came in parts
+  if (!ov.sections?.length) return el('p', { className: 'dg-overview' }, ov.text);
+  return el('div', { className: 'dg-overview' },
+    ov.headline ? el('p', { className: 'dg-headline' }, ov.headline) : '',
+    ...ov.sections.map((s) => el('section', { className: 'dg-part', style: `--svc: ${SERVICE_COLOURS[s.service] ?? SERVICE_COLOURS.other}` },
+      el('h5', {}, SERVICE_NAMES[s.service] ?? s.service),
+      el('ul', { className: 'dg-points' }, ...s.points.map((p) => {
+        const { open, list } = findingsOpener(p.findings);
+        return el('li', {}, p.text, ' ', open, list);
+      })))));
 }
 
 async function loadDigest() {
@@ -569,7 +589,7 @@ async function loadDigest() {
     d.overview ? `overview written ${hhmm(d.overview.madeAt)}` : '',
     d.lastError ? `last try: ${d.lastError.error}` : '',
   ].filter(Boolean).join(' · ');
-  $('dg-overview').replaceChildren(d.overview?.text ? el('p', { className: 'dg-overview' }, d.overview.text)
+  $('dg-overview').replaceChildren(d.overview?.text ? digestOverview(d.overview)
     : $('dg-channel').value ? el('p', { className: 'meta' }, 'One channel’s items; the overview is for every radio, or one.') : '');
   $('dg-hours').replaceChildren(...(d.hours.length ? d.hours.map((h) => el('details', { open: h === d.hours[0] },
     el('summary', {}, `${hhmm(h.hour)}–${hhmm(h.hour + 3_600_000)}`, el('span', { className: 'meta' }, ` · ${h.items.length} item${h.items.length === 1 ? '' : 's'}`)),

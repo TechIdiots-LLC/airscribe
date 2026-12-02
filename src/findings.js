@@ -19,7 +19,7 @@ import { boxesIn, withoutBoxes } from './boxes.js';
 import { isStatic } from './quality.js';
 import { heardValue, onlyHeard, said as heardIn } from './heard.js';
 import { cuedIn, numerals, phonetic, platesIn, plausible, readPlates, variant } from './plates.js';
-import { DAY_SYSTEM, Digest, HOUR_SYSTEM } from './digest.js';
+import { DAY_SYSTEM, Digest, HEADLINE_SYSTEM, HOUR_SYSTEM } from './digest.js';
 import { Glossary } from './glossary.js';
 import { TYPES, addressRoads, words } from './roads.js';
 import { nameKey } from './uniden.js';
@@ -417,7 +417,8 @@ const LEARN_SCHEMA = {
 export const PROMPTS = {
   findings: { label: 'Reading each transmission', text: SYSTEM },
   hour: { label: 'Summing up each hour', text: HOUR_SYSTEM },
-  day: { label: 'The day’s overview', text: DAY_SYSTEM },
+  day: { label: 'The day’s overview: each service’s part', text: DAY_SYSTEM },
+  headline: { label: 'The day’s overview: its headline', text: HEADLINE_SYSTEM },
   terms: { label: 'Working out local terms', text: LEARN_SYSTEM },
 };
 /** What a prompt may name in braces, "{channel}"; `each` ones change with every transmission. */
@@ -431,7 +432,8 @@ export const PROMPT_VARS = {
     radio: { what: 'the radio that heard it', each: true },
   },
   hour: { date: { what: 'the hour’s day' }, hour: { what: 'the hour ("8:00 AM to 9:00 AM")' } },
-  day: { date: { what: 'the day summed up' } },
+  day: { date: { what: 'the day summed up' }, service: { what: 'the part being written (police, fire, EMS, public works, amateur radio, other)' } },
+  headline: { date: { what: 'the day summed up' } },
   terms: { date: { what: 'today' }, term: { what: 'the term being worked out ("Code 4")' } },
 };
 const PROMPT_MAX = 30_000;

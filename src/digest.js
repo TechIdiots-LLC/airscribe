@@ -12,7 +12,6 @@ const CHUNK = 60;              // findings in one question
 const LOOK_BACK_H = 36;        // hours looked at for ones still to sum up
 const PER_RUN = 6;             // hours summed up in one go, the latest first
 const RETRY_MS = 30 * 60_000;  // an hour that failed waits this long before it's tried again
-const OVERVIEW_CHARS = 40_000; // about 10k tokens of items for an overview
 const RUN_MS = 5 * 60_000;
 
 export const HOUR_SYSTEM = `You sum up an hour of radio traffic (police, fire, EMS, public works, amateur radio), from what a
@@ -40,13 +39,44 @@ const HOUR_SCHEMA = {
   required: ['items'],
 };
 
-export const DAY_SYSTEM = `You write the overview of a day of radio traffic so far, from what happened each hour. Each line
-is one thing that happened: its time, channel and a sentence. Answer with JSON:
-- overview: 3 to 6 plain sentences on the day's main events, the most serious first (fires, crashes, injuries,
-  searches, arrests), with their times (with AM or PM) and places. That isn't the order they happened in, so don't
-  write it as one: no "the day began with", "followed" or "later". After those, briefly, what else kept them busy,
-  and what the hams talked about if they were on the air. Only what's listed: never add or guess.`;
-const DAY_SCHEMA = { type: 'object', properties: { overview: { type: 'string' } }, required: ['overview'] };
+export const DAY_SYSTEM = `You write one part of the overview of a day of radio traffic so far: the {service} traffic. Each
+line is one thing that happened, from the hour summaries: its number, time, channel and what happened. Answer with
+JSON:
+- points: the day's calls and conversations, the most serious first (fires, crashes, injuries, searches, arrests),
+  each {"text": one to three plain sentences on one call, or a few alike told together, with what was actually
+  said: the place, who called and what they reported, what was found or done, and how it ended, with its time (with
+  AM or PM); "items": [the numbers of the lines it comes from]}. Keep each one particular: never "units responded to
+  various calls" or "routine traffic was handled". Last, if routine traffic is left over, one short point saying
+  what it was ("Units ran 14 plates and cleared 6 traffic stops"), with its numbers. For amateur radio, say what was
+  talked about (equipment, antennas, bands, nets, events). Up to 12 points. Not a story: no "the day began with",
+  "followed" or "later". Only what's listed: never add or guess.`;
+const SECTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    points: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { text: { type: 'string' }, items: { type: 'array', items: { type: 'integer' } } },
+        required: ['text', 'items'],
+      },
+    },
+  },
+  required: ['points'],
+};
+
+export const HEADLINE_SYSTEM = `You write the opening of a day's radio overview, from what each service's part of it says.
+Answer with JSON:
+- headline: one or two plain sentences naming the day's most serious events (fires, crashes, injuries, searches,
+  arrests), with their times (with AM or PM) and places. If nothing serious happened, say what kept them busiest.
+  Not a story: no "the day began with". Only what's listed: never add or guess.`;
+const HEADLINE_SCHEMA = { type: 'object', properties: { headline: { type: 'string' } }, required: ['headline'] };
+
+// The overview's parts, in this order, and what each is called in its question
+const PARTS = { police: 'police', fire: 'fire', ems: 'EMS', works: 'public works', amateur: 'amateur radio', other: 'other' };
+const SECTION_CHARS = 12_000;  // a part's items, about 3.5k tokens: with its answer, inside an 8k context
+const SECTION_MOST = 4096;     // tokens a part's answer may take, thinking included
+const POINTS_MAX = 15;
 
 /** The local hour a time is in, as the time it began. */
 export function hourOf(ms) {
@@ -83,6 +113,24 @@ export function distinct(items) {
   });
 }
 
+/**
+ * Items that fit in a question: with more than fit, those drawn from the most transmissions, still oldest first.
+ * @param {object[]} items - Oldest first.
+ * @param {(it: object) => string} line - How each is written.
+ * @param {number} most - Characters at most.
+ */
+export function fit(items, line, most) {
+  if (items.reduce((n, it) => n + line(it).length + 1, 0) <= most) return items;
+  const kept = new Set();
+  let n = 0;
+  for (const it of [...items].sort((a, b) => b.findings.length - a.findings.length)) {
+    if (n + line(it).length + 1 > most) continue;
+    kept.add(it);
+    n += line(it).length + 1;
+  }
+  return items.filter((it) => kept.has(it));
+}
+
 const clock = clockAt;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -111,6 +159,9 @@ export class Digest {
         day TEXT NOT NULL, scope TEXT NOT NULL, text TEXT NOT NULL, items INTEGER NOT NULL, made_at INTEGER NOT NULL,
         PRIMARY KEY (day, scope));
     `);
+    // JSON: the headline and each service's points, each with its transmission ids
+    const cols = new Set(this.db.prepare('PRAGMA table_info(digest_overviews)').all().map((c) => c.name));
+    if (!cols.has('parts')) this.db.exec('ALTER TABLE digest_overviews ADD COLUMN parts TEXT');
   }
 
   now() {
@@ -229,35 +280,49 @@ export class Digest {
   }
 
   /**
-   * Write a day's overview again from its items, for every radio or one. Too many to read at once, those from the
-   * most transmissions are kept.
+   * Write a day's overview again from its items, for every radio or one: a part for each service heard, a question
+   * each, every point citing its items; then a headline from those parts. With more items than fit in a part's
+   * question, those from the most transmissions are kept.
    * @param {string} day - "2026-11-25".
    * @param {string} [scope] - A radio's address; '' for every radio.
-   * @returns {Promise<string|null>} The overview.
+   * @returns {Promise<string|null>} The overview, as plain text.
    */
   async overview(day, scope = '') {
-    let items = this.items(day, { radio: scope || null });
-    if (!items.length) {
+    const all = this.items(day, { radio: scope || null });
+    if (!all.length) {
       this.db.prepare('DELETE FROM digest_overviews WHERE day = ? AND scope = ?').run(day, scope);
       return null;
     }
-    const line = (it) => `${clock(it.at)} [${it.channel ?? 'channel unknown'}] ${it.text}`;
-    if (items.reduce((n, it) => n + line(it).length + 1, 0) > OVERVIEW_CHARS) {
-      const kept = new Set();
-      let n = 0;
-      for (const it of [...items].sort((a, b) => b.findings.length - a.findings.length)) {
-        if (n + line(it).length > OVERVIEW_CHARS) continue;
-        kept.add(it.id);
-        n += line(it).length + 1;
+    const from = dayBounds(day)[0];
+    const line = (it) => `#${it.id} ${clock(it.at)} [${it.channel ?? 'channel unknown'}] ${it.text}`;
+    const sections = [];
+    for (const [service, called] of Object.entries(PARTS)) {
+      const items = fit(all.filter((it) => (Object.hasOwn(PARTS, it.service) ? it.service : 'other') === service), line, SECTION_CHARS);
+      if (!items.length) continue;
+      const byId = new Map(items.map((it) => [it.id, it]));
+      const { reply } = await this.findings.ask(`${day}, the ${called} traffic so far:\n${items.map(line).join('\n')}`,
+        { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: SECTION_MOST });
+      const points = [];
+      for (const p of Array.isArray(reply?.points) ? reply.points : []) {
+        const text = twelveHour(String(p?.text ?? '').trim().slice(0, 800));
+        // Grounded: a point names items it was given, and opens their transmissions
+        const cited = [...new Set((Array.isArray(p?.items) ? p.items : []).map(Number))].filter((n) => byId.has(n)).map((n) => byId.get(n));
+        if (text && cited.length) points.push({ text, findings: [...new Set(cited.flatMap((it) => it.findings))] });
       }
-      items = items.filter((it) => kept.has(it.id));
+      if (points.length) sections.push({ service, points: points.slice(0, POINTS_MAX) });
     }
-    const user = `${day}, so far:\n${items.map(line).join('\n')}`;
-    const { reply } = await this.findings.ask(user, { system: this.findings.system('day', {}, dayBounds(day)[0]), schema: DAY_SCHEMA, name: 'day' });
-    const text = twelveHour(String(reply?.overview ?? '').trim().slice(0, 3000));
-    this.db.prepare(`INSERT INTO digest_overviews (day, scope, text, items, made_at) VALUES (?, ?, ?, ?, ?)
-                     ON CONFLICT(day, scope) DO UPDATE SET text = excluded.text, items = excluded.items, made_at = excluded.made_at`)
-      .run(day, scope, text, items.length, this.now());
+    let headline = '';
+    if (sections.length) {
+      const said = sections.map((s) => `${PARTS[s.service]}:\n${s.points.map((p) => `- ${p.text}`).join('\n')}`).join('\n\n').slice(0, SECTION_CHARS);
+      const { reply } = await this.findings.ask(`${day}, so far:\n\n${said}`,
+        { system: this.findings.system('headline', {}, from), schema: HEADLINE_SCHEMA, name: 'headline' });
+      headline = twelveHour(String(reply?.headline ?? '').trim().slice(0, 600));
+    }
+    const text = [headline, ...sections.map((s) => `${PARTS[s.service]}: ${s.points.map((p) => p.text).join(' ')}`)].filter(Boolean).join('\n\n');
+    this.db.prepare(`INSERT INTO digest_overviews (day, scope, text, parts, items, made_at) VALUES (?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(day, scope) DO UPDATE SET text = excluded.text, parts = excluded.parts, items = excluded.items,
+                     made_at = excluded.made_at`)
+      .run(day, scope, text, JSON.stringify({ headline, sections }), all.length, this.now());
     return text;
   }
 
@@ -310,7 +375,9 @@ export class Digest {
   day({ day, radio, channel } = {}) {
     const d = day || dayOf(this.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw fail('a day is written 2026-11-25');
-    const ov = channel ? null : this.db.prepare('SELECT text, items, made_at FROM digest_overviews WHERE day = ? AND scope = ?').get(d, radio || '');
+    const ov = channel ? null : this.db.prepare('SELECT text, parts, items, made_at FROM digest_overviews WHERE day = ? AND scope = ?').get(d, radio || '');
+    // One written before it came in parts is its text alone
+    const parts = ov?.parts ? JSON.parse(ov.parts) : { headline: '', sections: [] };
     const items = this.items(d, { radio, channel });
     const hours = [];
     for (const it of items) {
@@ -322,7 +389,7 @@ export class Digest {
     const days = this.db.prepare('SELECT DISTINCT day FROM digest_overviews ORDER BY day DESC').all().map((r) => r.day);
     return {
       day: d, today: dayOf(this.now()), days: [...new Set([dayOf(this.now()), d, ...days])].sort().reverse(),
-      overview: ov ? { text: ov.text, items: ov.items, madeAt: ov.made_at } : null,
+      overview: ov ? { text: ov.text, headline: parts.headline, sections: parts.sections, items: ov.items, madeAt: ov.made_at } : null,
       throughHour: last ?? null, hours: hours.reverse(), on: this.on(), lastError: this.lastError,
     };
   }
