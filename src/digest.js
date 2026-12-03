@@ -20,11 +20,12 @@ model found in each transmission. Each line is one finding: its number, channel,
 person's note on it when there is one (trust the note). Answer with JSON:
 - items: what happened this hour, each {"text": one to three plain sentences on what was actually said: the place,
   who called and what they reported (descriptions, vehicles, names given), the units and what they did, and how it
-  ended, if said; a time with AM or PM, "at 2:47 PM". "findings": [the numbers of the findings it comes from]}. One
+  ended only if a finding says so; a time with AM or PM, "at 2:47 PM". "findings": [the numbers of the findings it comes from]}. One
   item for each call or conversation, however many transmissions it took. Say what was particular about it, never
   just its kind ("a disturbance call"). Leave out routine traffic (acknowledgments, radio checks, units clearing or
   going in and out of service) unless it's part of a call. For amateur radio, say what was talked about
-  (equipment, antennas, bands, nets, events). Never add what the findings don't say. [] if nothing happened.`;
+  (equipment, antennas, bands, nets, events). Never add an outcome, injury, death, arrest, citation,
+transport or time that no finding gives: when they don't say how it ended, don't say. [] if nothing happened.`;
 const HOUR_SCHEMA = {
   type: 'object',
   properties: {
@@ -45,12 +46,14 @@ line is one thing that happened, from the hour summaries: its number, time, chan
 JSON:
 - points: the day's calls and conversations, the most serious first (fires, crashes, injuries, searches, arrests),
   each {"text": one to three plain sentences on one call, or a few alike told together, with what was actually
-  said: the place, who called and what they reported, what was found or done, and how it ended, with its time (with
-  AM or PM); "items": [the numbers of the lines it comes from]}. Keep each one particular: never "units responded to
+  said: the place, who called and what they reported, what was found or done, and how it ended only if a line
+  says so, with the time from its line (with AM or PM); "items": [the numbers of the lines it comes from]}. Each
+  line in one point only. Keep each one particular: never "units responded to
   various calls" or "routine traffic was handled". Last, if routine traffic is left over, one short point saying
   what it was ("Units ran 14 plates and cleared 6 traffic stops"), with its numbers. For amateur radio, say what was
   talked about (equipment, antennas, bands, nets, events). Up to 12 points. Not a story: no "the day began with",
-  "followed" or "later". Only what's listed: never add or guess.`;
+  "followed" or "later". Only what's listed: never add an outcome, injury, death, arrest, citation, transport,
+  closing or time that no line gives, and when a line doesn't say how it ended, don't say.`;
 const SECTION_SCHEMA = {
   type: 'object',
   properties: {
@@ -70,7 +73,8 @@ export const HEADLINE_SYSTEM = `You write the opening of a day's radio overview,
 Answer with JSON:
 - headline: one or two plain sentences naming the day's most serious events (fires, crashes, injuries, searches,
   arrests), with their times (with AM or PM) and places. If nothing serious happened, say what kept them busiest.
-  Not a story: no "the day began with". Only what's listed: never add or guess.`;
+  Not a story: no "the day began with". Only what the parts say: never add an injury, a death, a time or a place
+  they don't give.`;
 const HEADLINE_SCHEMA = { type: 'object', properties: { headline: { type: 'string' } }, required: ['headline'] };
 
 // The overview's parts, in this order, and what each is called in its question
@@ -174,6 +178,41 @@ export async function halving(rows, ask) {
     const half = Math.ceil(rows.length / 2);
     return [...await halving(rows.slice(0, half), ask), ...await halving(rows.slice(half), ask)];
   }
+}
+
+const TIME = /\b(\d{1,2}):(\d{2})\s*([ap])\.?\s*m\b/gi;   // "2:47 PM"
+const GRAVE = /\b(?:fatal\w*|died|dies|deaths?|killed|deceased|DOA|homicide)\b|\bdead\b(?!\s*end)/i;
+const timeKey = (m) => `${Number(m[1])}:${m[2]}${m[3].toLowerCase()}`;
+
+/**
+ * A model's text, keeping only sentences whose times and deaths its sources give: a model filling in how a call
+ * ended wrote "declared a fatality" and "closed at 1:15 PM" for a crash with injuries at 4:21 PM.
+ * @param {string} text - What it wrote.
+ * @param {string} sources - The lines it was given for it.
+ * @returns {string} What's left; '' when its first sentence (the place and time, as a rule) isn't grounded.
+ */
+export function grounded(text, sources) {
+  const times = new Set([...sources.matchAll(TIME)].map(timeKey));
+  const grave = GRAVE.test(sources);
+  const ok = (s) => [...s.matchAll(TIME)].every((m) => times.has(timeKey(m))) && (grave || !GRAVE.test(s));
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  return ok(sentences[0]) ? sentences.filter(ok).join(' ') : '';
+}
+
+/**
+ * Points that say something new: one with the same words, or citing the same transmissions, as one before it is a
+ * repeat (a model going round in circles wrote one EMS call seven times).
+ * @param {{text: string, findings: number[]}[]} points - In order.
+ */
+export function distinctPoints(points) {
+  const seen = [];
+  return points.filter((p) => {
+    const words = p.text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const ids = [...p.findings].sort((a, b) => a - b).join();
+    if (seen.some((s) => s.words === words || s.ids === ids)) return false;
+    seen.push({ words, ids });
+    return true;
+  });
 }
 
 const clock = clockAt;
@@ -283,10 +322,10 @@ export class Digest {
       const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: size.most });
       const items = [];
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
-        const text = twelveHour(String(it?.text ?? '').trim().slice(0, 700));
         const ids = [...new Set((Array.isArray(it?.findings) ? it.findings : []).map(Number).filter((n) => byId.has(n)))];
-        if (!text || !ids.length) continue;
         const cited = ids.map((n) => byId.get(n));
+        const text = grounded(twelveHour(String(it?.text ?? '').trim().slice(0, 700)), cited.map(line).join('\n'));
+        if (!text || !ids.length) continue;
         // Where it was: the channel most of its findings were on
         const most = (k) => [...cited.reduce((m, r) => m.set(r[k], (m.get(r[k]) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0];
         const services = cited.map((r) => r.found.service).filter((s) => s && s !== 'other');
@@ -300,7 +339,7 @@ export class Digest {
     const items = [];
     const size = sizes(this.findings.number('contextTokens'));
     for (const chunk of chunks(rows, line, size.chars, CHUNK)) items.push(...await halving(chunk, ask));
-    const put =this.db.prepare(`INSERT INTO digest_items (hour, at, channel, mac, service, text, findings)
+    const put = this.db.prepare(`INSERT INTO digest_items (hour, at, channel, mac, service, text, findings)
                                    VALUES (?, ?, ?, ?, ?, ?, ?)`);
     this.db.exec('BEGIN');
     try {
@@ -356,21 +395,22 @@ export class Digest {
           { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: size.most });
         const got = [];
         for (const p of Array.isArray(reply?.points) ? reply.points : []) {
-          const text = twelveHour(String(p?.text ?? '').trim().slice(0, 800));
-          // Grounded: a point names items it was given, and opens their transmissions
+          // Grounded: a point names items it was given, and opens their transmissions; its times and deaths are theirs
           const cited = [...new Set((Array.isArray(p?.items) ? p.items : []).map(Number))].filter((n) => byId.has(n)).map((n) => byId.get(n));
+          const text = grounded(twelveHour(String(p?.text ?? '').trim().slice(0, 800)), cited.map(line).join('\n'));
           if (text && cited.length) got.push({ text, findings: [...new Set(cited.flatMap((it) => it.findings))] });
         }
         return got;
       });
-      if (points.length) sections.push({ service, points: points.slice(0, POINTS_MAX) });
+      const kept = distinctPoints(points);
+      if (kept.length) sections.push({ service, points: kept.slice(0, POINTS_MAX) });
     }
     let headline = '';
     if (sections.length) {
       const said = sections.map((s) => `${PARTS[s.service]}:\n${s.points.map((p) => `- ${p.text}`).join('\n')}`).join('\n\n').slice(0, size.chars);
       const { reply } = await this.findings.ask(`${day}, so far:\n\n${said}`,
         { system: this.findings.system('headline', {}, from), schema: HEADLINE_SCHEMA, name: 'headline' });
-      headline = twelveHour(String(reply?.headline ?? '').trim().slice(0, 600));
+      headline = grounded(twelveHour(String(reply?.headline ?? '').trim().slice(0, 600)), said);
     }
     const text = [headline, ...sections.map((s) => `${PARTS[s.service]}: ${s.points.map((p) => p.text).join(' ')}`)].filter(Boolean).join('\n\n');
     this.db.prepare(`INSERT INTO digest_overviews (day, scope, text, parts, items, made_at) VALUES (?, ?, ?, ?, ?, ?)

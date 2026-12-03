@@ -368,6 +368,12 @@ The Findings tab shows the reading prompt as written, braces included, and the e
   Its channel, radio and service are taken from those findings, not from what the model says.
   One whose findings an earlier item of the hour already names is a repeat, and left out: a model going round
   in circles can write the same plate check dozens of times.
+- **No made-up endings.** The model is told to say how a call ended only when the transmissions say so, and
+  checked: in an item, an overview point or the headline, a sentence giving a time or a death (fatal, died,
+  deceased, killed…) that none of the lines it cites gives is left out, and a point or item whose first sentence
+  fails goes. A model filling in an ending wrote "declared a fatality" and "closed at 1:15 PM" for a crash with
+  injuries at 4:21 PM. In the overview, a point with the same words or the same transmissions as one before it is
+  a repeat, and left out.
 - **The overview.** After each hour, the day's overview is written again from all of the day's items: once for
   every radio, and once for each radio heard that day. It comes in parts, one for each service heard, in this
   order: Police, Fire, EMS, Public works, Amateur, Other. Each part is its own question, given only that service's

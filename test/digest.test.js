@@ -30,7 +30,7 @@ test('the day so far: each hour summed up once it’s read, then the day’s ove
     else if (system.startsWith('You write one part')) {
       // A point citing every line it was given, one citing nothing it was given, and one with no words
       const ids = [...body.messages[1].content.matchAll(/^#(\d+) /gm)].map((m) => Number(m[1]));
-      content = { points: [{ text: `${system.match(/so far: the (.+?) traffic/)[1]}: ${ids.length} items, at 2:47 PM.`, items: [...ids, 9999] },
+      content = { points: [{ text: `${system.match(/so far: the (.+?) traffic/)[1]}: ${ids.length} items, at ${body.messages[1].content.match(/^#\d+ (\d+:\d+ [AP]M)/m)[1]}.`, items: [...ids, 9999] },
         { text: 'Made up.', items: [9999] }, { text: '', items: ids }] };
     } else if (system.startsWith('You write the opening')) content = { headline: `Headline from ${body.messages[1].content.split('\n- ').length - 1} points.` };
     else {
@@ -77,10 +77,10 @@ test('the day so far: each hour summed up once it’s read, then the day’s ove
   const day = findings.digest.day({ day: '2026-11-25' });
   assert.equal(day.overview.headline, 'Headline from 2 points.');
   assert.deepEqual(day.overview.sections, [
-    { service: 'police', points: [{ text: 'police: 1 items, at 2:47 PM.', findings: [c] }] },
-    { service: 'fire', points: [{ text: 'fire: 1 items, at 2:47 PM.', findings: [a, b] }] },
+    { service: 'police', points: [{ text: 'police: 1 items, at 1:40 PM.', findings: [c] }] },
+    { service: 'fire', points: [{ text: 'fire: 1 items, at 1:05 PM.', findings: [a, b] }] },
   ], 'each point opens the transmissions of the items it cites; made-up and empty points dropped');
-  assert.equal(day.overview.text, 'Headline from 2 points.\n\npolice: police: 1 items, at 2:47 PM.\n\nfire: fire: 1 items, at 2:47 PM.');
+  assert.equal(day.overview.text, 'Headline from 2 points.\n\npolice: police: 1 items, at 1:40 PM.\n\nfire: fire: 1 items, at 1:05 PM.');
   assert.equal(day.overview.items, 2);
   assert.equal(day.throughHour, h13);
   assert.deepEqual(day.hours[0].items.map((i) => [i.channel, i.radio, i.findings]),
