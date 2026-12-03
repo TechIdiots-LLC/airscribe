@@ -2,21 +2,26 @@
 
 ## master
 ### ✨ Features and improvements
-- Admin is in tabs: Accounts, Server, Channel lookups, Findings, Roads, Local terms, and Plates, names & BOLOs; it opens on the last one chosen
-- Admin → Plates, names & BOLOs → BOLOs: every call asking units to be on the lookout, with what to look for, the call itself, and later calls that ran or spotted its plate. A BOLO's plates are watched for a day, so a sighting comes to the webhook, and the BOLO itself is posted there too
-- Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
-- Findings → The day so far: the day's overview comes in parts, Police, Fire, EMS, Public works and Amateur, each a list of the day's calls and conversations with what was said in them, under a headline of the day's most serious events; a click on a point opens its transmissions. Each part is its own question to the model, so a busy police day no longer crowds out the rest, and each fits an 8k context
-- Findings → The day so far: each hour's items say what was actually said (who called, what they reported, the vehicles and names given, how it ended) in up to three sentences, instead of one line naming the kind of call
 - The `whisper-server` engine takes a `token` for a server it connects to, so AirScribe can share the Whisper model voice-lxc keeps on the card for Home Assistant (`voice-lxc share` prints the settings)
 - Admin → Findings: **Context**, the model's context window on the server, and **Answer within**, how long an answer may take. With a bigger context, the day so far gives each question more of the day (fewer items left out of a busy overview) and each answer more room (up to 16k tokens), so fewer run out; raise Answer within with it
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
-- Map: Terrain no longer tilts the map, whether clicked or on opening; tilt it yourself with the compass, a right-drag, two fingers or Shift and the arrow keys
 - Findings → The day so far: an overview the model failed to write is tried again half an hour later, instead of staying as it was until the next hour, and its error stays shown until then rather than going after five minutes
 - Findings → The day so far: busy hours and long overview parts no longer fail with "the model wrote 8192 tokens without finishing its answer": an hour goes to the model in smaller chunks, and an answer that still runs out of room is asked for again a half at a time. When even that runs out, the error says how big the question was and whether the model spent its tokens thinking or answering
 - Findings → The day so far: the overview and the hour items no longer make up how a call ended. A sentence giving a time or a death that the transmissions behind it don't (a crash with injuries "declared a fatality", "closed at 1:15 PM") is left out, and the model is told not to fill one in. A point the model repeated is shown once
 - _...Add new stuff here..._
+
+## 0.13.0
+### ✨ Features and improvements
+- Admin is in tabs: Accounts, Server, Channel lookups, Findings, Roads, Local terms, and Plates, names & BOLOs; it opens on the last one chosen
+- Admin → Plates, names & BOLOs → BOLOs: every call asking units to be on the lookout, with what to look for, the call itself, and later calls that ran or spotted its plate. A BOLO's plates are watched for a day, so a sighting comes to the webhook, and the BOLO itself is posted there too
+- Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
+- Findings → The day so far: the day's overview comes in parts, Police, Fire, EMS, Public works and Amateur, each a list of the day's calls and conversations with what was said in them, under a headline of the day's most serious events; a click on a point opens its transmissions. Each part is its own question to the model, so a busy police day no longer crowds out the rest, and each fits an 8k context
+- Findings → The day so far: each hour's items say what was actually said (who called, what they reported, the vehicles and names given, how it ended) in up to three sentences, instead of one line naming the kind of call
+
+### 🐞 Bug fixes
+- Map: Terrain no longer tilts the map, whether clicked or on opening; tilt it yourself with the compass, a right-drag, two fingers or Shift and the arrow keys
 
 ## 0.12.0
 ### ✨ Features and improvements
