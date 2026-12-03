@@ -851,7 +851,13 @@ export class Findings {
     if ((ollama ? reply?.done_reason : reply?.choices?.[0]?.finish_reason) === 'length') {
       // Once more with twice the room: gpt-oss now and then thinks past it
       if (most < ANSWER_MAX * 2) return this.ask(user, { system, schema, name, most: ANSWER_MAX * 2, since: t0 });
-      throw new Error(`the model wrote ${most} tokens without finishing its answer`);
+      const asked = ollama ? reply?.prompt_eval_count : reply?.usage?.prompt_tokens;
+      // Where they went: no answer at all is thinking that ran away; a long one, an answer going round in circles
+      const wrote = String(content ?? '').length;
+      const why = [Number.isInteger(asked) ? `a question of ${asked} tokens` : '',
+        wrote ? `${wrote} characters of answer, the rest thinking` : 'all of it thinking'].filter(Boolean).join('; ');
+      // A caller with a smaller question to ask instead (the day so far) knows by `tooLong`
+      throw Object.assign(new Error(`the model wrote ${most} tokens without finishing its answer (${why})`), { tooLong: true });
     }
     const n = (v) => (Number.isInteger(v) && v >= 0 ? v : undefined);
     const usage = ollama

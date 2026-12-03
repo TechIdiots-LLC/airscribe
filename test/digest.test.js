@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { dayOf, distinct, hourOf } from '../src/digest.js';
+import { chunks, dayOf, distinct, halving, hourOf } from '../src/digest.js';
 
 const sqlite = await import('node:sqlite').then(() => true, () => false);
 const HOUR = 3_600_000;
@@ -206,4 +206,64 @@ test('the day so far: an overview that fails is written again by a later run, an
   assert.deepEqual(findings.digest.staleDays(), []);
   await findings.digest.run();
   assert.equal(parts - before, 2, 'not written again with nothing new');
+});
+
+test('the day so far: lines cut into chunks by size and count, in order', () => {
+  const line = (r) => r.repeat(4);   // 4 characters and a newline each
+  assert.deepEqual(chunks(['a', 'b', 'c', 'd', 'e'], line, 10, 60), [['a', 'b'], ['c', 'd'], ['e']]);
+  assert.deepEqual(chunks(['a', 'b', 'c'], line, 100, 2), [['a', 'b'], ['c']]);
+  assert.deepEqual(chunks(['a'], (r) => r.repeat(50), 10, 60), [['a']], 'one longer than a chunk still goes');
+  assert.deepEqual(chunks([], line, 10, 60), []);
+});
+
+test('the day so far: an answer that runs out of room is asked again a half at a time', async () => {
+  const asked = [];
+  const tooLong = () => Object.assign(new Error('ran out'), { tooLong: true });
+  const got = await halving([1, 2, 3, 4, 5, 6, 7, 8], async (rows) => {
+    asked.push(rows.length);
+    if (rows.length > 3) throw tooLong();
+    return rows.map((r) => r * 10);
+  });
+  assert.deepEqual(got, [10, 20, 30, 40, 50, 60, 70, 80], 'everything, in order');
+  assert.deepEqual(asked, [8, 4, 2, 2, 4, 2, 2]);
+  await assert.rejects(halving([1, 2, 3], async () => { throw tooLong(); }), /ran out/, 'too few to split');
+  await assert.rejects(halving([1, 2, 3, 4, 5], async () => { throw new Error('down'); }), /down/, 'another failure is not split');
+});
+
+test('the day so far: an hour whose answer runs out of room is summed up in halves', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const { Findings } = await import('../src/findings.js');
+  const store = new Store(':memory:', 'base');
+  const now = new Date(2026, 10, 25, 16, 20).getTime();
+  let most = 4;   // findings the model can answer about at once
+  const sizes = [];
+  const fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const system = body.messages[0].content;
+    const ids = [...body.messages[1].content.matchAll(/^#(\d+) /gm)].map((m) => Number(m[1]));
+    if (system.startsWith('You sum up an hour')) {
+      sizes.push(ids.length);
+      if (ids.length > most) return Response.json({ message: { content: '{"items":[{"text":"Engi' }, done_reason: 'length', prompt_eval_count: 5100 });
+      return Response.json({ message: { content: JSON.stringify({ items: ids.map((id) => ({ text: `Call ${id}.`, findings: [id] })) }) } });
+    }
+    if (system.startsWith('You write one part')) return Response.json({ message: { content: '{"points":[]}' } });
+    if (system.startsWith('You write the opening')) return Response.json({ message: { content: '{"headline":"x"}' } });
+    return Response.json({ message: { content: JSON.stringify({ summary: body.messages[1].content.match(/New transmission:\n(.*)/)?.[1] ?? '', service: 'fire' }) } });
+  };
+  const findings = new Findings({ store, manager: new EventEmitter(), primary: 'base', fetch, now: () => now });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0, findingsCount: 0 });
+  const h14 = new Date(2026, 10, 25, 14, 0).getTime();
+  for (let i = 0; i < 8; i++) {
+    const id = store.addTransmission({ mac: 'AA', startedAt: h14 + i * 60_000, durationMs: 4000, audioFile: `${i}.wav`, channelName: 'Fire' });
+    store.saveTranscript(id, 'base', { status: 'done', text: `engine ${i} respond to elm street` });
+    await findings.read(id);
+  }
+  assert.equal((await findings.digest.run()).items, 8, 'every call, from the two halves');
+  assert.deepEqual(sizes, [8, 4, 4]);
+
+  most = 1;
+  sizes.length = 0;
+  await assert.rejects(findings.digest.sumHour(h14), /wrote 4096 tokens without finishing its answer \(a question of 5100 tokens; 23 characters of answer, the rest thinking\)/,
+    'too few left to split: the error says how big the question was, and where the tokens went');
+  assert.deepEqual(sizes, [8, 4, 2], 'halved down to SPLIT_MIN');
 });

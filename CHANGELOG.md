@@ -13,6 +13,7 @@
 ### 🐞 Bug fixes
 - Map: Terrain no longer tilts the map, whether clicked or on opening; tilt it yourself with the compass, a right-drag, two fingers or Shift and the arrow keys
 - Findings → The day so far: an overview the model failed to write is tried again half an hour later, instead of staying as it was until the next hour, and its error stays shown until then rather than going after five minutes
+- Findings → The day so far: busy hours and long overview parts no longer fail with "the model wrote 8192 tokens without finishing its answer": an hour goes to the model in smaller chunks, and an answer that still runs out of room is asked for again a half at a time. When even that runs out, the error says how big the question was and whether the model spent its tokens thinking or answering
 - _...Add new stuff here..._
 
 ## 0.12.0

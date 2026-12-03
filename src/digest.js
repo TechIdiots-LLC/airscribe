@@ -8,7 +8,10 @@
 import { clockAt, twelveHour } from './times.js';
 
 const HOUR = 3_600_000;
-const CHUNK = 60;              // findings in one question
+const CHUNK = 60;              // findings in one question at most
+const CHUNK_CHARS = 10_000;    // and their lines, about 3k tokens: with its answer, inside an 8k context
+const HOUR_MOST = 4096;        // tokens an hour's answer may take, thinking included
+const SPLIT_MIN = 4;           // findings or items: fewer than this, an answer that runs out isn't split again
 const LOOK_BACK_H = 36;        // hours looked at for ones still to sum up
 const PER_RUN = 6;             // hours summed up in one go, the latest first
 const RETRY_MS = 30 * 60_000;  // an hour that failed waits this long before it's tried again
@@ -74,7 +77,7 @@ const HEADLINE_SCHEMA = { type: 'object', properties: { headline: { type: 'strin
 
 // The overview's parts, in this order, and what each is called in its question
 const PARTS = { police: 'police', fire: 'fire', ems: 'EMS', works: 'public works', amateur: 'amateur radio', other: 'other' };
-const SECTION_CHARS = 12_000;  // a part's items, about 3.5k tokens: with its answer, inside an 8k context
+const SECTION_CHARS = 10_000;  // a part's items, about 3k tokens: with its answer, inside an 8k context
 const SECTION_MOST = 4096;     // tokens a part's answer may take, thinking included
 const POINTS_MAX = 15;
 
@@ -129,6 +132,42 @@ export function fit(items, line, most) {
     n += line(it).length + 1;
   }
   return items.filter((it) => kept.has(it));
+}
+
+/**
+ * Lines cut into chunks, in order: each up to `most` characters and `count` lines.
+ * @param {object[]} rows - In order.
+ * @param {(r: object) => string} line - How each is written.
+ */
+export function chunks(rows, line, most, count) {
+  const out = [];
+  let n = 0;
+  for (const r of rows) {
+    const len = line(r).length + 1;
+    if (!out.length || out.at(-1).length >= count || (n + len > most && out.at(-1).length)) {
+      out.push([]);
+      n = 0;
+    }
+    out.at(-1).push(r);
+    n += len;
+  }
+  return out;
+}
+
+/**
+ * Ask about some lines; when the answer runs out of room, ask about each half instead, down to SPLIT_MIN lines.
+ * @param {object[]} rows - What to ask about.
+ * @param {(rows: object[]) => Promise<object[]>} ask - Asks about some of them; what it picked out.
+ * @returns {Promise<object[]>} All that was picked out, in order.
+ */
+export async function halving(rows, ask) {
+  try {
+    return await ask(rows);
+  } catch (e) {
+    if (!e.tooLong || rows.length < SPLIT_MIN) throw e;
+    const half = Math.ceil(rows.length / 2);
+    return [...await halving(rows.slice(0, half), ask), ...await halving(rows.slice(half), ask)];
+  }
 }
 
 const clock = clockAt;
@@ -225,19 +264,18 @@ export class Digest {
     const rows = this.rows(hour, hour + HOUR);
     // A channel's findings together, so a call is in one chunk
     rows.sort((a, b) => String(a.channel_name).localeCompare(String(b.channel_name)) || a.started_at - b.started_at);
-    const items = [];
-    for (let i = 0; i < rows.length; i += CHUNK) {
-      const chunk = rows.slice(i, i + CHUNK);
+    const line = (r) => {
+      const f = r.found;
+      const more = [f.incident, f.addresses?.length ? `at ${f.addresses.join('; ')}` : '', f.units?.length ? `units ${f.units.join(', ')}` : '',
+        f.plates?.length ? `plates ${f.plates.join(', ')}` : '', f.vehicles?.length ? `vehicles ${f.vehicles.join(', ')}` : '',
+        f.people?.length ? `people ${f.people.join(', ')}` : '', r.note ? `a person's note: ${r.note}` : ''].filter(Boolean).join('; ');
+      return `#${r.id} [${r.channel_name ?? 'channel unknown'}, ${clock(r.started_at)}] ${f.summary}${more ? ` (${more})` : ''}`;
+    };
+    const ask = async (chunk) => {
       const byId = new Map(chunk.map((r) => [r.id, r]));
-      const line = (r) => {
-        const f = r.found;
-        const more = [f.incident, f.addresses?.length ? `at ${f.addresses.join('; ')}` : '', f.units?.length ? `units ${f.units.join(', ')}` : '',
-          f.plates?.length ? `plates ${f.plates.join(', ')}` : '', f.vehicles?.length ? `vehicles ${f.vehicles.join(', ')}` : '',
-          f.people?.length ? `people ${f.people.join(', ')}` : '', r.note ? `a person's note: ${r.note}` : ''].filter(Boolean).join('; ');
-        return `#${r.id} [${r.channel_name ?? 'channel unknown'}, ${clock(r.started_at)}] ${f.summary}${more ? ` (${more})` : ''}`;
-      };
       const user = `The hour from ${clock(hour)} to ${clock(hour + HOUR)} on ${dayOf(hour)}.\n\nFindings:\n${chunk.map(line).join('\n')}`;
-      const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: 8192 });
+      const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: HOUR_MOST });
+      const items = [];
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
         const text = twelveHour(String(it?.text ?? '').trim().slice(0, 700));
         const ids = [...new Set((Array.isArray(it?.findings) ? it.findings : []).map(Number).filter((n) => byId.has(n)))];
@@ -251,8 +289,11 @@ export class Digest {
           service: services[0] ?? cited[0].found.service ?? 'other', text, findings: ids,
         });
       }
-    }
-    const put = this.db.prepare(`INSERT INTO digest_items (hour, at, channel, mac, service, text, findings)
+      return items;
+    };
+    const items = [];
+    for (const chunk of chunks(rows, line, CHUNK_CHARS, CHUNK)) items.push(...await halving(chunk, ask));
+    const put =this.db.prepare(`INSERT INTO digest_items (hour, at, channel, mac, service, text, findings)
                                    VALUES (?, ?, ?, ?, ?, ?, ?)`);
     this.db.exec('BEGIN');
     try {
@@ -300,16 +341,20 @@ export class Digest {
     for (const [service, called] of Object.entries(PARTS)) {
       const items = fit(all.filter((it) => (Object.hasOwn(PARTS, it.service) ? it.service : 'other') === service), line, SECTION_CHARS);
       if (!items.length) continue;
-      const byId = new Map(items.map((it) => [it.id, it]));
-      const { reply } = await this.findings.ask(`${day}, the ${called} traffic so far:\n${items.map(line).join('\n')}`,
-        { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: SECTION_MOST });
-      const points = [];
-      for (const p of Array.isArray(reply?.points) ? reply.points : []) {
-        const text = twelveHour(String(p?.text ?? '').trim().slice(0, 800));
-        // Grounded: a point names items it was given, and opens their transmissions
-        const cited = [...new Set((Array.isArray(p?.items) ? p.items : []).map(Number))].filter((n) => byId.has(n)).map((n) => byId.get(n));
-        if (text && cited.length) points.push({ text, findings: [...new Set(cited.flatMap((it) => it.findings))] });
-      }
+      // Too much for one answer: the earlier and later items each get their own
+      const points = await halving(items, async (some) => {
+        const byId = new Map(some.map((it) => [it.id, it]));
+        const { reply } = await this.findings.ask(`${day}, the ${called} traffic so far:\n${some.map(line).join('\n')}`,
+          { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: SECTION_MOST });
+        const got = [];
+        for (const p of Array.isArray(reply?.points) ? reply.points : []) {
+          const text = twelveHour(String(p?.text ?? '').trim().slice(0, 800));
+          // Grounded: a point names items it was given, and opens their transmissions
+          const cited = [...new Set((Array.isArray(p?.items) ? p.items : []).map(Number))].filter((n) => byId.has(n)).map((n) => byId.get(n));
+          if (text && cited.length) got.push({ text, findings: [...new Set(cited.flatMap((it) => it.findings))] });
+        }
+        return got;
+      });
       if (points.length) sections.push({ service, points: points.slice(0, POINTS_MAX) });
     }
     let headline = '';
