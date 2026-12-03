@@ -7,6 +7,7 @@
 - Map: a Globe button draws the map as a globe, remembered with your account; Globe and Terrain now sit above the zoom buttons and compass, with MapLibre's own icons
 - Findings → The day so far: the day's overview comes in parts, Police, Fire, EMS, Public works and Amateur, each a list of the day's calls and conversations with what was said in them, under a headline of the day's most serious events; a click on a point opens its transmissions. Each part is its own question to the model, so a busy police day no longer crowds out the rest, and each fits an 8k context
 - Findings → The day so far: each hour's items say what was actually said (who called, what they reported, the vehicles and names given, how it ended) in up to three sentences, instead of one line naming the kind of call
+- The `whisper-server` engine takes a `token` for a server it connects to, so AirScribe can share the Whisper model voice-lxc keeps on the card for Home Assistant (`voice-lxc share` prints the settings)
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

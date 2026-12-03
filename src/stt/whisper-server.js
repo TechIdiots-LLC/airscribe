@@ -86,6 +86,7 @@ export class WhisperServerEngine {
    * @param {object} c - The `stt.whisper-server` config section.
    * @param {string} [c.model] - A ggml model file; the server is started with it.
    * @param {string} [c.url] - A running whisper-server to use instead.
+   * @param {string} [c.token] - Sent to `url` as a bearer token (voice-lxc's share).
    * @param {string} [c.binary] - The server program.
    * @param {string[]} [c.binaryArgs] - Arguments before the server's own, for
    *   a wrapper such as `nice`.
@@ -211,6 +212,7 @@ export class WhisperServerEngine {
       res = await fetch(`${base}/inference`, {
         method: 'POST',
         body: form,
+        headers: this.c.token ? { authorization: `Bearer ${this.c.token}` } : {},
         signal: AbortSignal.timeout(this.c.timeoutSeconds * 1000),
       });
     } catch (e) {

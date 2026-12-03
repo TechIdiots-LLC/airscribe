@@ -480,6 +480,7 @@ do.
 | `startSeconds` | `300` | how long loading may take |
 | `timeoutSeconds` | `120` | how long one clip may take |
 | `url` | none | use a whisper-server already running instead of starting one |
+| `token` | none | sent to `url` as `Authorization: Bearer`, for a server behind one (voice-lxc's, below) |
 
 **Voice detection keeps chirps from becoming words.** Whisper always writes
 something, so a transmission that is only a talk-permit beep, a data burst or
@@ -521,6 +522,26 @@ output.
 machine can use it, including its `/load`, which swaps the model. That suits a
 container that runs only AirScribe. A server given with `url` is yours to run:
 keep it off the network.
+
+### Sharing voice-lxc's Whisper
+
+[voice-lxc](https://gitlab.techidiots.net/techidiots-llc/voice-lxc) runs
+whisper-server for Home Assistant's voice assistant. AirScribe can use it too,
+so one copy of the model on the card serves both. In voice-lxc's container,
+`voice-lxc share` turns on a front that passes on `/inference` and `/health`
+only (not `/load`), behind a token, and prints the settings:
+
+```json
+"stt": {
+  "engine": "whisper-server",
+  "whisper-server": { "url": "http://192.168.1.60:8911", "token": "<from voice-lxc share>" }
+}
+```
+
+voice-lxc's `voice.conf` decides the model and voice detection for both; its
+`WHISPER_VAD=1` default is what radio clips want. Clips and spoken commands
+take turns on the card. If voice-lxc is down, clips fail and wait for
+[Recovering clips](#recovering-clips-that-were-never-transcribed).
 
 ## command
 

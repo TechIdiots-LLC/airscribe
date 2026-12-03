@@ -193,6 +193,23 @@ test('with a url it uses that server and starts nothing', async () => {
   }
 });
 
+test('a token goes with each clip as a bearer header', async () => {
+  const auth = [];
+  const srv = createServer((req, res) => {
+    auth.push(req.headers.authorization);
+    res.end('{"text":"copy"}');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    await new WhisperServerEngine({ url, token: 's3cret' }).transcribe(wav);
+    await new WhisperServerEngine({ url }).transcribe(wav);
+    assert.deepEqual(auth, ['Bearer s3cret', undefined]);
+  } finally {
+    srv.close();
+  }
+});
+
 test('it is selectable in both config shapes', () => {
   const model = wav;
   assert.equal(createEngine({ engine: 'whisper-server', 'whisper-server': { model } }).name, 'whisper-server');
