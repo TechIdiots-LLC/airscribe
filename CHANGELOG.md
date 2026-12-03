@@ -8,6 +8,7 @@
 - Findings → The day so far: the day's overview comes in parts, Police, Fire, EMS, Public works and Amateur, each a list of the day's calls and conversations with what was said in them, under a headline of the day's most serious events; a click on a point opens its transmissions. Each part is its own question to the model, so a busy police day no longer crowds out the rest, and each fits an 8k context
 - Findings → The day so far: each hour's items say what was actually said (who called, what they reported, the vehicles and names given, how it ended) in up to three sentences, instead of one line naming the kind of call
 - The `whisper-server` engine takes a `token` for a server it connects to, so AirScribe can share the Whisper model voice-lxc keeps on the card for Home Assistant (`voice-lxc share` prints the settings)
+- Admin → Findings: **Context**, the model's context window on the server, and **Answer within**, how long an answer may take. With a bigger context, the day so far gives each question more of the day (fewer items left out of a busy overview) and each answer more room (up to 16k tokens), so fewer run out; raise Answer within with it
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

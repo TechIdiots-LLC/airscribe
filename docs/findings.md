@@ -30,9 +30,11 @@ the model is told so (below).
 
 | Setting | | |
 | --- | --- | --- |
-| Server | Ollama | Ollama's own API (`/api/chat`): the answer is held to a JSON schema, and a thinking model's thinking is turned off, which makes it several times quicker (gpt-oss can't stop thinking, so it's asked to think as little as it can). An answer may be at most 2048 tokens, thinking included (4096 for the day so far's questions). One that runs out is asked once more with 4096 (gpt-oss now and then thinks past 2048); a model that goes round in circles is stopped there, and the error says so. This is how much the model may write, not its context window. OpenAI-style: `/v1/chat/completions` with a `json_schema` response format. |
+| Server | Ollama | Ollama's own API (`/api/chat`): the answer is held to a JSON schema, and a thinking model's thinking is turned off, which makes it several times quicker (gpt-oss can't stop thinking, so it's asked to think as little as it can). An answer may be at most 2048 tokens, thinking included (the day so far's, more: see **Context**). One that runs out is asked once more with 4096 (gpt-oss now and then thinks past 2048); a model that goes round in circles is stopped there, and the error says so. This is how much the model may write, not its context window. OpenAI-style: `/v1/chat/completions` with a `json_schema` response format. |
 | Address | | The server, `http://` or `https://`. |
 | Model | `qwen3:8b` | As the server names it. |
+| Context | 8192 tokens | The model's context window on the server (4096–262144): Ollama's `OLLAMA_CONTEXT_LENGTH`, or a model's own `num_ctx`; `ollama ps` shows what it got. The day so far sizes its questions and answers to fit ([below](#how-big-the-questions-are)). Set more than the server has and its questions are cut short without a word. |
+| Answer within | 120 s | How long one answer may take (30–1800), a model loading onto the card included. With a big **Context**, an answer can take longer: allow about a second for every 100 tokens of it on a mid-range card. |
 | API key | none | Sent as `Authorization: Bearer`. Kept on this server and never shown again; **Forget the key** next to it removes it. |
 | Webhook | none | Posted to for each watch match (below). |
 | Keep for | 30 days | Findings and matches older than this are deleted, hourly. So are those of a deleted transmission. |
@@ -357,9 +359,8 @@ The Findings tab shows the reading prompt as written, braces included, and the e
 **Findings → The day so far** sums up the day, an hour at a time, and is rewritten as the day goes on.
 
 - **Each hour.** A few minutes after an hour is over, once its transmissions have been read (Findings waits
-  **Wait for other engines** for them, plus 5 minutes), its findings go to the model in chunks of up to 60, and
-  about 3k tokens, so a chunk and its answer (up to 4096 tokens) fit a server set to an 8k context. A channel's go
-  together, each with its summary, call type, addresses, units, plates, vehicles and people. The model picks out
+  **Wait for other engines** for them, plus 5 minutes), its findings go to the model in chunks of up to 60 that
+  fit **Context** with their answer ([sizes](#how-big-the-questions-are)). A channel's go together, each with its summary, call type, addresses, units, plates, vehicles and people. The model picks out
   what happened: one item for each call or conversation, in one to three sentences on what was actually said
   (who called, what they reported, what units did, how it ended), citing the findings it came from. Routine
   traffic is left out. For ham traffic, the item says what was talked about. A note on a finding goes with it.
@@ -375,10 +376,9 @@ The Findings tab shows the reading prompt as written, braces included, and the e
   point at the end. A point that cites none of the items it was given is dropped, and a click on a point's
   transmissions opens the findings behind it. Last, a short question writes a headline, the day's most serious
   events in a sentence or two, from the parts. The model is told not to tell them as a story ("the day began
-  with…") since that isn't the order they happened. A part's question holds about 3k tokens of items, so with
-  its answer it fits a server set to an 8k context; with more items than that, those drawn from the most
-  transmissions are kept. An overview written before parts came in shows as its paragraph.
-- **An answer that runs out of room** (a chunk of an hour, or a part of the overview: more than 4096 tokens,
+  with…") since that isn't the order they happened. A part's items fit **Context** with its answer; with more than
+  that, those drawn from the most transmissions are kept. An overview written before parts came in shows as its paragraph.
+- **An answer that runs out of room** (a chunk of an hour, or a part of the overview, past its answer's room,
   thinking included) is asked for again a half at a time, down to 4 findings or items, instead of failing the run.
   Below that, the error says how many tokens the question took and where the answer's went: "all of it thinking"
   is a model that thought itself out of room; characters of answer with the rest thinking is an answer going round
@@ -388,6 +388,22 @@ The Findings tab shows the reading prompt as written, braces included, and the e
   waiting to be read. An hour or an overview the model fails on is tried again 30 minutes later, and the tab shows
   the error until it's done. An overview older than the latest hour summed up is written again, by whichever run
   comes next.
+
+#### How big the questions are
+
+**Context** sets them: a quarter of it for each answer, thinking included (4096 to 16384 tokens), and the rest, less
+the instructions, for the lines of a question (at most 60,000 characters, about 18k tokens). An hour still goes 60
+findings at a time at most, since the answer grows with them.
+
+| Context | Each answer | Each question's lines |
+| --- | --- | --- |
+| 8192 (the default) | 4096 tokens | 10,000 characters, about 3k tokens |
+| 32768 | 8192 tokens | 60,000 characters |
+| 65536 | 16384 tokens | 60,000 characters |
+
+More room means fewer answers that run out and are asked for again in halves, and overview parts that leave
+fewer items out on a busy day. It also means longer answers: raise **Answer within** with it (16384 tokens at
+100 a second is nearly three minutes).
 
 The tab shows the day's overview, then its hours, newest first, each item with its time, channel and service. A
 click on an item's transmissions opens the findings it came from, to read and play. Pick a day, a radio (its own

@@ -35,7 +35,7 @@ export const AGAIN = /\+again(\d+)$/;
 /** Why the model can ask for a clip to be heard again. */
 const AGAIN_WHY = ['plate', 'number', 'road'];
 const DEFAULTS = { api: 'ollama', model: 'qwen3:8b', keepDays: 30 };
-/** What the model is given with each transmission, set on the Admin page: whole numbers, capped so the prompt stays small. */
+/** What the model is given with each transmission, and the server's limits, set on the Admin page: whole numbers, capped. */
 export const CONTEXT = {
   contextMinutes: { def: 5, min: 1, max: 30, what: 'look back 1 to 30 minutes' },
   contextCount: { def: 5, min: 0, max: 20, what: 'give 0 to 20 of the channel’s earlier transmissions' },
@@ -45,10 +45,12 @@ export const CONTEXT = {
   findingsMinutes: { def: 15, min: 1, max: 60, what: 'give earlier findings from the last 1 to 60 minutes' },
   findingsCount: { def: 5, min: 0, max: 20, what: 'give 0 to 20 earlier findings' },
   againTimes: { def: 1, min: 0, max: 2, what: 'hear a clip again 0 to 2 times' },
+  // The model server's: the day so far sizes its questions and answers to fit
+  contextTokens: { def: 8192, min: 4096, max: 262144, what: 'give the model’s context as 4096 to 262144 tokens' },
+  timeoutSeconds: { def: 120, min: 30, max: 1800, what: 'wait 30 to 1800 seconds for an answer' },
 };
 const OVERLAP_MS = 1000;             // two radios' clips of one call: one can start or end a second off
 const ANSWER_MAX = 2048;           // tokens a model may write, thinking included: an answer is a few hundred
-const TIMEOUT_MS = 120_000;         // a model loading onto the card for the first call takes a while
 const QUEUE_MAX = 5000;
 const SWEEP_MS = 60 * 60 * 1000;
 const LEARN_MS = 15 * 60 * 1000;     // working out local terms, when nothing is waiting to be read
@@ -835,13 +837,15 @@ export class Findings {
           model, messages, temperature: 0, max_tokens: most, ...(always ? { reasoning_effort: 'low' } : {}),
           response_format: { type: 'json_schema', json_schema: { name, schema } },
         }];
+    // A model loading onto the card for the first call takes a while; a long answer longer
+    const wait = this.number('timeoutSeconds');
     let res;
     try {
       res = await this.fetch(`${url}${path}`, {
-        method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
+        method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(wait * 1000),
       });
     } catch (e) {
-      if (e.name === 'TimeoutError') throw new Error(`${url} didn’t answer within ${TIMEOUT_MS / 60_000} minutes`);
+      if (e.name === 'TimeoutError') throw new Error(`${url} didn’t answer within ${wait % 60 ? `${wait} seconds` : `${wait / 60} minutes`}`);
       throw new Error(`can’t reach ${url}: ${e.cause?.message ?? e.message}`);
     }
     const reply = await res.json().catch(() => null);

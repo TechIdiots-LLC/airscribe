@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { chunks, dayOf, distinct, halving, hourOf } from '../src/digest.js';
+import { chunks, dayOf, distinct, halving, hourOf, sizes } from '../src/digest.js';
 
 const sqlite = await import('node:sqlite').then(() => true, () => false);
 const HOUR = 3_600_000;
@@ -266,4 +266,11 @@ test('the day so far: an hour whose answer runs out of room is summed up in halv
   await assert.rejects(findings.digest.sumHour(h14), /wrote 4096 tokens without finishing its answer \(a question of 5100 tokens; 23 characters of answer, the rest thinking\)/,
     'too few left to split: the error says how big the question was, and where the tokens went');
   assert.deepEqual(sizes, [8, 4, 2], 'halved down to SPLIT_MIN');
+});
+
+test('the day so far: questions and answers sized to the model’s context', () => {
+  assert.deepEqual(sizes(8192), { most: 4096, chars: 10062 }, 'the default: about 3k tokens of lines and a 4096-token answer');
+  assert.deepEqual(sizes(4096), { most: 4096, chars: 4000 }, 'never less than these');
+  assert.deepEqual(sizes(32768), { most: 8192, chars: 60000 });
+  assert.deepEqual(sizes(65536), { most: 16384, chars: 60000 }, 'a big context: a 16k answer, and about 18k tokens of lines at most');
 });

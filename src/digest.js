@@ -9,8 +9,6 @@ import { clockAt, twelveHour } from './times.js';
 
 const HOUR = 3_600_000;
 const CHUNK = 60;              // findings in one question at most
-const CHUNK_CHARS = 10_000;    // and their lines, about 3k tokens: with its answer, inside an 8k context
-const HOUR_MOST = 4096;        // tokens an hour's answer may take, thinking included
 const SPLIT_MIN = 4;           // findings or items: fewer than this, an answer that runs out isn't split again
 const LOOK_BACK_H = 36;        // hours looked at for ones still to sum up
 const PER_RUN = 6;             // hours summed up in one go, the latest first
@@ -77,8 +75,16 @@ const HEADLINE_SCHEMA = { type: 'object', properties: { headline: { type: 'strin
 
 // The overview's parts, in this order, and what each is called in its question
 const PARTS = { police: 'police', fire: 'fire', ems: 'EMS', works: 'public works', amateur: 'amateur radio', other: 'other' };
-const SECTION_CHARS = 10_000;  // a part's items, about 3k tokens: with its answer, inside an 8k context
-const SECTION_MOST = 4096;     // tokens a part's answer may take, thinking included
+/**
+ * What a question may hold and its answer may take, in a model context of so many tokens: a quarter of it for the
+ * answer, thinking included (4096 to 16384), and the rest, less the instructions, for the question's lines.
+ * @param {number} context - Tokens.
+ * @returns {{chars: number, most: number}} Characters of lines; tokens of answer.
+ */
+export function sizes(context) {
+  const most = Math.min(16_384, Math.max(4096, Math.floor(context / 4)));
+  return { most, chars: Math.min(60_000, Math.max(4000, Math.floor((context - most - 1000) * 3.25))) };
+}
 const POINTS_MAX = 15;
 
 /** The local hour a time is in, as the time it began. */
@@ -274,7 +280,7 @@ export class Digest {
     const ask = async (chunk) => {
       const byId = new Map(chunk.map((r) => [r.id, r]));
       const user = `The hour from ${clock(hour)} to ${clock(hour + HOUR)} on ${dayOf(hour)}.\n\nFindings:\n${chunk.map(line).join('\n')}`;
-      const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: HOUR_MOST });
+      const { reply } = await this.findings.ask(user, { system: this.findings.system('hour', { hour: `${clock(hour)} to ${clock(hour + HOUR)}` }, hour), schema: HOUR_SCHEMA, name: 'hour', most: size.most });
       const items = [];
       for (const it of Array.isArray(reply?.items) ? reply.items : []) {
         const text = twelveHour(String(it?.text ?? '').trim().slice(0, 700));
@@ -292,7 +298,8 @@ export class Digest {
       return items;
     };
     const items = [];
-    for (const chunk of chunks(rows, line, CHUNK_CHARS, CHUNK)) items.push(...await halving(chunk, ask));
+    const size = sizes(this.findings.number('contextTokens'));
+    for (const chunk of chunks(rows, line, size.chars, CHUNK)) items.push(...await halving(chunk, ask));
     const put =this.db.prepare(`INSERT INTO digest_items (hour, at, channel, mac, service, text, findings)
                                    VALUES (?, ?, ?, ?, ?, ?, ?)`);
     this.db.exec('BEGIN');
@@ -337,15 +344,16 @@ export class Digest {
     }
     const from = dayBounds(day)[0];
     const line = (it) => `#${it.id} ${clock(it.at)} [${it.channel ?? 'channel unknown'}] ${it.text}`;
+    const size = sizes(this.findings.number('contextTokens'));
     const sections = [];
     for (const [service, called] of Object.entries(PARTS)) {
-      const items = fit(all.filter((it) => (Object.hasOwn(PARTS, it.service) ? it.service : 'other') === service), line, SECTION_CHARS);
+      const items = fit(all.filter((it) => (Object.hasOwn(PARTS, it.service) ? it.service : 'other') === service), line, size.chars);
       if (!items.length) continue;
       // Too much for one answer: the earlier and later items each get their own
       const points = await halving(items, async (some) => {
         const byId = new Map(some.map((it) => [it.id, it]));
         const { reply } = await this.findings.ask(`${day}, the ${called} traffic so far:\n${some.map(line).join('\n')}`,
-          { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: SECTION_MOST });
+          { system: this.findings.system('day', { service: called }, from), schema: SECTION_SCHEMA, name: 'day', most: size.most });
         const got = [];
         for (const p of Array.isArray(reply?.points) ? reply.points : []) {
           const text = twelveHour(String(p?.text ?? '').trim().slice(0, 800));
@@ -359,7 +367,7 @@ export class Digest {
     }
     let headline = '';
     if (sections.length) {
-      const said = sections.map((s) => `${PARTS[s.service]}:\n${s.points.map((p) => `- ${p.text}`).join('\n')}`).join('\n\n').slice(0, SECTION_CHARS);
+      const said = sections.map((s) => `${PARTS[s.service]}:\n${s.points.map((p) => `- ${p.text}`).join('\n')}`).join('\n\n').slice(0, size.chars);
       const { reply } = await this.findings.ask(`${day}, so far:\n\n${said}`,
         { system: this.findings.system('headline', {}, from), schema: HEADLINE_SCHEMA, name: 'headline' });
       headline = twelveHour(String(reply?.headline ?? '').trim().slice(0, 600));

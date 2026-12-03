@@ -766,6 +766,16 @@ test('an OpenAI-style server is asked the OpenAI way', { skip: !sqlite }, async 
     fetch: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); } });
   silent.save({ api: 'ollama', url: 'http://server.invalid', model: 'm' });
   await assert.rejects(silent.test(), /server.invalid didn’t answer within 2 minutes/);
+  // The wait is a setting: the fetch is given it as its signal's timeout
+  let signal = null;
+  const patient = new Findings({ store: new Store(':memory:', 'base'),
+    fetch: async (url, opts) => { signal = opts.signal; throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); } });
+  patient.save({ api: 'ollama', url: 'http://server.invalid', model: 'm', timeoutSeconds: 450, contextTokens: 65536 });
+  await assert.rejects(patient.test(), /didn’t answer within 450 seconds/);
+  assert.ok(signal instanceof AbortSignal);
+  assert.equal(patient.settings().contextTokens, 65536);
+  assert.throws(() => patient.save({ timeoutSeconds: 5 }), /30 to 1800 seconds/);
+  assert.throws(() => patient.save({ contextTokens: 1000 }), /4096 to 262144 tokens/);
   assert.throws(() => findings.save({ api: 'other' }), /ollama or openai/);
   assert.throws(() => findings.save({ url: 'ftp://x' }), /http:\/\/ or https:\/\//);
 });

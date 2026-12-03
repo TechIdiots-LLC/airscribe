@@ -464,6 +464,8 @@
       <label>Server <select id="fd-api"><option value="ollama">Ollama</option><option value="openai">OpenAI-style</option></select></label>
       <label>Address <input id="fd-url" size="26" spellcheck="false" placeholder="http://192.168.0.139:11434"></label>
       <label>Model <input id="fd-model" size="14" spellcheck="false" placeholder="qwen3:8b"></label>
+      <label title="The model’s context window on the server (Ollama: its CONTEXT in ollama ps). The day so far fits its questions and answers in it: more gives each question more of the day, and each answer more room">Context <input id="fd-contextTokens" type="number" min="4096" max="262144" step="1024" size="6"> tokens</label>
+      <label title="How long one answer may take, a model loading onto the card included; a long answer from a big context takes longer">Answer within <input id="fd-timeoutSeconds" type="number" min="30" max="1800" step="10" size="4"> s</label>
     </div>
     <div class="row wrap">
       <label>API key <input id="fd-key" type="password" autocomplete="new-password" size="14"></label>

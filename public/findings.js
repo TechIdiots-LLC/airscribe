@@ -68,7 +68,7 @@ function foundList(found, marked = new Set()) {
 
 // ---- Settings -------------------------------------------------------------------
 
-const CONTEXT = ['contextMinutes', 'contextCount', 'othersCount', 'sameCallSeconds', 'waitMinutes', 'findingsCount', 'findingsMinutes', 'againTimes'];
+const CONTEXT = ['contextMinutes', 'contextCount', 'othersCount', 'sameCallSeconds', 'waitMinutes', 'findingsCount', 'findingsMinutes', 'againTimes', 'contextTokens', 'timeoutSeconds'];
 
 function render(s) {
   $('fd-enabled').checked = s.enabled;
