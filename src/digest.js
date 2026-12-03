@@ -144,6 +144,7 @@ export class Digest {
     this.running = null;
     this.lastError = null;
     this.failed = new Map();   // hour → when it last failed
+    this.failedDays = new Map();   // day → when its overview last failed
     this.db.exec(`
       -- Each hour summed up: how many findings it had then, so one read late is summed up again
       CREATE TABLE IF NOT EXISTS digest_hours (
@@ -326,14 +327,36 @@ export class Digest {
     return text;
   }
 
+  /** The radios heard on a day, by address. */
+  radios(day) {
+    return [...new Set(this.items(day).map((it) => it.mac).filter(Boolean))];
+  }
+
   /**
-   * Sum up the hours that are due, then write their days' overviews again: for every radio, and each that was
-   * heard that day. One at a time. An hour that fails stops the run and waits a while, so it can't hold up the rest.
+   * Days whose overview is missing, or older than an hour of theirs summed up since, for every radio or any one:
+   * one that failed is written again by a later run, not only by the run that summed its hour.
+   * @returns {string[]} The latest first.
+   */
+  staleDays() {
+    const latest = new Map();
+    for (const r of this.db.prepare('SELECT hour, made_at FROM digest_hours WHERE hour >= ?').all(hourOf(this.now() - LOOK_BACK_H * HOUR))) {
+      latest.set(dayOf(r.hour), Math.max(latest.get(dayOf(r.hour)) ?? 0, r.made_at));
+    }
+    const made = this.db.prepare('SELECT made_at FROM digest_overviews WHERE day = ? AND scope = ?');
+    return [...latest].filter(([day, at]) => ['', ...this.radios(day)].some((scope) => !(made.get(day, scope)?.made_at >= at)))
+      .map(([day]) => day).sort().reverse();
+  }
+
+  /**
+   * Sum up the hours that are due, then write the overviews that are behind them again: for every radio, and each
+   * that was heard that day. One at a time. An hour or a day that fails waits a while, so it can't hold up the rest,
+   * and its error stays shown until it's done.
    * @returns {Promise<{hours: number, items: number, days: string[]}>}
    */
   run() {
     this.running ??= (async () => {
-      const hours = this.due().filter((h) => !(this.failed.get(h) > this.now() - RETRY_MS)).slice(0, PER_RUN);
+      const waiting = (failed, k) => failed.get(k) > this.now() - RETRY_MS;
+      const hours = this.due().filter((h) => !waiting(this.failed, h)).slice(0, PER_RUN);
       let items = 0;
       let summed = 0;
       const days = new Set();
@@ -351,12 +374,19 @@ export class Digest {
           summed++;
           days.add(dayOf(h));
         }
-        for (const day of days) {
-          const radios = [...new Set(this.items(day).map((it) => it.mac).filter(Boolean))];
-          for (const scope of ['', ...radios]) await this.overview(day, scope);
+        for (const day of this.staleDays().filter((d) => !waiting(this.failedDays, d))) {
+          try {
+            for (const scope of ['', ...this.radios(day)]) await this.overview(day, scope);
+            this.failedDays.delete(day);
+          } catch (e) {
+            this.failedDays.set(day, this.now());
+            failure ??= e;
+          }
         }
         if (failure) throw failure;
-        this.lastError = null;
+        const pending = [...this.failed.keys()].some((h) => waiting(this.failed, h)) ||
+          [...this.failedDays.keys()].some((d) => waiting(this.failedDays, d));
+        if (!pending) this.lastError = null;
       } catch (e) {
         this.lastError = { at: this.now(), error: e.message };
         throw e;

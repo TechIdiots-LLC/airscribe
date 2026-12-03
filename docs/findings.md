@@ -379,7 +379,9 @@ The Findings tab shows the reading prompt as written, braces included, and the e
   transmissions are kept. An overview written before parts came in shows as its paragraph.
 - **Late findings.** If a transmission of an hour already summed up is read late, that hour is summed up again.
   Hours from the last 36 are looked at, up to 6 at a time, the latest first, every 5 minutes when nothing is
-  waiting to be read. An hour the model fails on is tried again 30 minutes later; the tab shows the error.
+  waiting to be read. An hour or an overview the model fails on is tried again 30 minutes later, and the tab shows
+  the error until it's done. An overview older than the latest hour summed up is written again, by whichever run
+  comes next.
 
 The tab shows the day's overview, then its hours, newest first, each item with its time, channel and service. A
 click on an item's transmissions opens the findings it came from, to read and play. Pick a day, a radio (its own

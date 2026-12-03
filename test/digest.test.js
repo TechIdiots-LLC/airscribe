@@ -141,11 +141,69 @@ test('the day so far: the latest hours first, and one that fails waits rather th
   const r = await findings.digest.run();
   assert.equal(r.hours, 2, 'the others, while it waits');
   assert.deepEqual(findings.digest.due(), [hours[2]]);
-  assert.equal(findings.digest.day().lastError, null);
+  assert.match(findings.digest.day().lastError.error, /out of memory/, 'still shown while 3:00 PM waits');
   assert.equal((await findings.digest.run()).hours, 0, 'not tried again at once');
 
   broken = null;
   now += 31 * 60_000;
   assert.equal((await findings.digest.run()).hours, 1, 'tried again a while later');
   assert.deepEqual(findings.digest.due(), []);
+  assert.equal(findings.digest.day().lastError, null, 'cleared once it’s done');
+});
+
+test('the day so far: an overview that fails is written again by a later run, and its error stays shown till then', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const { Findings } = await import('../src/findings.js');
+  const store = new Store(':memory:', 'base');
+  let now = new Date(2026, 10, 25, 16, 20).getTime();
+  let down = false;   // the model fails the overview's questions
+  let parts = 0;
+  const fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const system = body.messages[0].content;
+    const ids = [...body.messages[1].content.matchAll(/^#(\d+) /gm)].map((m) => Number(m[1]));
+    if (system.startsWith('You sum up an hour')) return Response.json({ message: { content: JSON.stringify({ items: [{ text: 'Engine 3 went to Elm Street.', findings: ids }] }) } });
+    if (system.startsWith('You write one part')) {
+      if (down) return Response.json({ error: 'model runner crashed' }, { status: 500 });
+      parts++;
+      return Response.json({ message: { content: JSON.stringify({ points: [{ text: 'Engine 3 went to Elm Street.', items: ids }] }) } });
+    }
+    if (system.startsWith('You write the opening')) return Response.json({ message: { content: '{"headline":"A fire call."}' } });
+    return Response.json({ message: { content: JSON.stringify({ summary: body.messages[1].content.match(/New transmission:\n(.*)/)?.[1] ?? '', service: 'fire' }) } });
+  };
+  const findings = new Findings({ store, manager: new EventEmitter(), primary: 'base', fetch, now: () => now });
+  findings.save({ enabled: true, url: 'http://llm.invalid:11434', waitMinutes: 0, findingsCount: 0 });
+  const say = async (h) => {
+    const id = store.addTransmission({ mac: 'AA', startedAt: h + 600_000, durationMs: 4000, audioFile: `${h}.wav`, channelName: 'Fire' });
+    store.saveTranscript(id, 'base', { status: 'done', text: 'engine 3 respond to elm street' });
+    await findings.read(id);
+  };
+  await say(new Date(2026, 10, 25, 14, 0).getTime());
+  await findings.digest.run();
+  assert.equal(findings.digest.day().overview.headline, 'A fire call.');
+  const first = findings.digest.day().overview.madeAt;
+
+  // The next hour sums up, but its overview fails: the old one stays, the error shows, and nothing is due
+  await say(new Date(2026, 10, 25, 15, 0).getTime());
+  now += 60 * 60_000;
+  down = true;
+  await assert.rejects(findings.digest.run(), /model runner crashed/);
+  assert.deepEqual(findings.digest.due(), [], 'the hour itself is done');
+  assert.deepEqual(findings.digest.staleDays(), ['2026-11-25']);
+  assert.equal(findings.digest.day().overview.madeAt, first);
+  now += 5 * 60_000;
+  await findings.digest.run();
+  assert.match(findings.digest.day().lastError.error, /model runner crashed/, 'a run with nothing to do doesn’t hide it');
+
+  // A while later the overview is written again, though no hour was summed in that run
+  down = false;
+  now += 31 * 60_000;
+  const before = parts;
+  assert.equal((await findings.digest.run()).hours, 0);
+  assert.equal(parts - before, 2, 'every radio’s and the radio’s own');
+  assert.ok(findings.digest.day().overview.madeAt > first);
+  assert.equal(findings.digest.day().lastError, null);
+  assert.deepEqual(findings.digest.staleDays(), []);
+  await findings.digest.run();
+  assert.equal(parts - before, 2, 'not written again with nothing new');
 });
