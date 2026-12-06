@@ -304,3 +304,59 @@ apt-get install ./airscribe_<version>-1_all.deb
 ```
 
 `/etc/airscribe/airscribe.config.json` and `/var/lib/airscribe` are kept. A `pct snapshot` first is cheap insurance.
+
+## Context Size Configuration
+
+### Giving a Model Its Own Context Size with Modelfile
+
+To configure a specific context size for an AI model in Proxmox, create or update the model's `Modelfile` with the `num_ctx` parameter:
+
+```dockerfile
+FROM <base-model>
+PARAM num_ctx 8192
+```
+
+The `num_ctx` parameter sets the maximum number of tokens the model can process in a single request. Common values include:
+- `4096` - Standard context for smaller models
+- `8192` - Extended context for medium-sized models  
+- `32768` or higher - Large context for long-document processing
+
+### VS Code Token Settings
+
+To ensure VS Code's token settings align with your model's context size, configure these settings in `.vscode/settings.json`:
+
+```json
+{
+  "chat.languageModels.<model-name>.maxInputTokens": <input_tokens>,
+  "chat.languageModels.<model-name>.maxOutputTokens": <output_tokens>
+}
+```
+
+**Important**: The sum of `maxInputTokens` and `maxOutputTokens` should not exceed your model's `num_ctx` value. For example:
+
+- If `num_ctx = 8192`, you might set:
+  - `maxInputTokens: 6000`
+  - `maxOutputTokens: 2000`
+  - Total: 8000 (leaving room for system prompts and overhead)
+
+This ensures that the model has sufficient context window to handle both user input and generated responses without truncation.
+
+### Example Configuration
+
+For a model with `num_ctx 16384`:
+
+**Modelfile:**
+```dockerfile
+FROM ollama/llama3
+PARAM num_ctx 16384
+```
+
+**VS Code Settings (.vscode/settings.json):**
+```json
+{
+  "chat.languageModels.llama3.maxInputTokens": 12000,
+  "chat.languageModels.llama3.maxOutputTokens": 4000
+}
+```
+
+This configuration allows for substantial input (e.g., long documents) while still permitting reasonable output lengths.
