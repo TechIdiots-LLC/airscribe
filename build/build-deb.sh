@@ -26,7 +26,7 @@ app=$pkg/opt/airscribe
 
 # The program: what src/index.js loads, the sidecar it starts, the page it serves, and the diagnostics in tools/
 mkdir -p "$app"
-cp -r "$repo/src" "$repo/public" "$app/"
+cp -R "$repo/src" "$repo/public" "$app/"
 mkdir -p "$app/sidecar" "$app/tools"
 find "$repo/sidecar" -maxdepth 1 -name '*.py' ! -name 'test_*.py' -exec install -m 0644 {} "$app/sidecar/" \;
 chmod 0755 "$app/sidecar/airscribe_sidecar.py"
