@@ -377,13 +377,14 @@ The Findings tab shows the reading prompt as written, braces included, and the e
 - **The overview.** After each hour, the day's overview is written again from all of the day's items: once for
   every radio, and once for each radio heard that day. It comes in parts, one for each service heard, in this
   order: Police, Fire, EMS, Public works, Amateur, Other. Each part is its own question, given only that service's
-  items, numbered. The model answers with up to 12 points, the most serious first, each one to three sentences on a
-  call or conversation with what was actually said, citing the items it comes from; routine traffic is one short
-  point at the end. A point that cites none of the items it was given is dropped, and a click on a point's
-  transmissions opens the findings behind it. Last, a short question writes a headline, the day's most serious
-  events in a sentence or two, from the parts. The model is told not to tell them as a story ("the day began
-  with…") since that isn't the order they happened. A part's items fit **Context** with its answer; with more than
-  that, those drawn from the most transmissions are kept. An overview written before parts came in shows as its paragraph.
+  items, numbered. The model synthesizes the day's calls into themes, grouping alike calls together (instead of
+  listing each call separately), with what was particular about each: the place, who called and what they reported,
+  what was found or done, and how it ended only if a line says so; routine traffic is one short point at the end.
+  A point that cites none of the items it was given is dropped, and a click on a point's transmissions opens the
+  findings behind it. Last, a short question writes a headline, the day's most serious events in a sentence or two,
+  from the parts. The model is told not to tell them as a story ("the day began with…") since that isn't the order
+  they happened. A part's items fit **Context** with its answer; with more than that, those drawn from the most
+  transmissions are kept. An overview written before parts came in shows as its paragraph.
 - **An answer that runs out of room** (a chunk of an hour, or a part of the overview, past its answer's room,
   thinking included) is asked for again a half at a time, down to 4 findings or items, instead of failing the run.
   Below that, the error says how many tokens the question took and where the answer's went: "all of it thinking"
