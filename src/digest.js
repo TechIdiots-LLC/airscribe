@@ -44,16 +44,18 @@ const HOUR_SCHEMA = {
 export const DAY_SYSTEM = `You write one part of the overview of a day of radio traffic so far: the {service} traffic. Each
 line is one thing that happened, from the hour summaries: its number, time, channel and what happened. Answer with
 JSON:
-- points: the day's calls and conversations, the most serious first (fires, crashes, injuries, searches, arrests),
-  each {"text": one to three plain sentences on one call, or a few alike told together, with what was actually
-  said: the place, who called and what they reported, what was found or done, and how it ended only if a line
-  says so, with the time from its line (with AM or PM); "items": [the numbers of the lines it comes from]}. Each
-  line in one point only. Keep each one particular: never "units responded to
-  various calls" or "routine traffic was handled". Last, if routine traffic is left over, one short point saying
-  what it was ("Units ran 14 plates and cleared 6 traffic stops"), with its numbers. For amateur radio, say what was
-  talked about (equipment, antennas, bands, nets, events). Up to 12 points. Not a story: no "the day began with",
-  "followed" or "later". Only what's listed: never add an outcome, injury, death, arrest, citation, transport,
-  closing or time that no line gives, and when a line doesn't say how it ended, don't say.`;
+- points: synthesize the day's calls into themes, not a list (fires, crashes, injuries, searches, arrests), each
+  {"text": one to three plain sentences on what kept them busy, grouping alike calls together with what was
+  particular about each: the place, who called and what they reported, what was found or done, and how it ended
+  only if a line says so, with the time from its line (with AM or PM); "items": [the numbers of the lines it
+  comes from]}. Group alike calls together: instead of listing each call separately, say "Three fires kept them
+  busy: Engine 3 at 12 Elm Street for smoke, Engine 1 at Oak Avenue for a structure fire, and Engine 2 at Maple
+  Street for a vehicle fire." Keep each point particular: never "units responded to various calls" or "routine
+  traffic was handled". Last, if routine traffic is left over, one short point saying what it was ("Units ran
+  14 plates and cleared 6 traffic stops"), with its numbers. For amateur radio, say what was talked about
+  (equipment, antennas, bands, nets, events). Up to 12 points. Not a story: no "the day began with", "followed"
+  or "later". Only what's listed: never add an outcome, injury, death, arrest, citation, transport, closing or
+  time that no line gives, and when a line doesn't say how it ended, don't say.`;
 const SECTION_SCHEMA = {
   type: 'object',
   properties: {
@@ -74,7 +76,7 @@ Answer with JSON:
 - headline: one or two plain sentences naming the day's most serious events (fires, crashes, injuries, searches,
   arrests), with their times (with AM or PM) and places. If nothing serious happened, say what kept them busiest.
   Not a story: no "the day began with". Only what the parts say: never add an injury, a death, a time or a place
-  they don't give.`;
+  they don't give. Name the day's most serious events without time-order narration.`;
 const HEADLINE_SCHEMA = { type: 'object', properties: { headline: { type: 'string' } }, required: ['headline'] };
 
 // The overview's parts, in this order, and what each is called in its question

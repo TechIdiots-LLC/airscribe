@@ -4,6 +4,7 @@
 ### ✨ Features and improvements
 - The `whisper-server` engine takes a `token` for a server it connects to, so AirScribe can share the Whisper model voice-lxc keeps on the card for Home Assistant (`voice-lxc share` prints the settings)
 - Admin → Findings: **Context**, the model's context window on the server, and **Answer within**, how long an answer may take. With a bigger context, the day so far gives each question more of the day (fewer items left out of a busy overview) and each answer more room (up to 16k tokens), so fewer run out; raise Answer within with it
+- Findings → The day so far: the overview synthesizes the day's calls into themes, grouping alike calls together instead of listing them hour-by-hour, so a summary like "Three fires kept them busy: Engine 3 at 12 Elm Street for smoke..." replaces a list that restates each call separately
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

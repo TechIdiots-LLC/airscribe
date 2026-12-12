@@ -102,7 +102,7 @@ test -L "$root/etc/systemd/system/multi-user.target.wants/airscribe.service" || 
 test -L "$root/etc/systemd/system/multi-user.target.wants/airscribe-firstboot.service" || fail "first boot isn't armed"
 test -L "$root/etc/systemd/system/multi-user.target.wants/airscribe-update.path" || fail "Admin → Updates' updater isn't armed"
 test -x "$root/usr/lib/airscribe/airscribe-update" || fail "no updater"
-chroot "$root" locale -a | grep -qx 'en_US.utf8' || fail "en_US.UTF-8 isn't generated, so apt warns under pct enter"
+grep -qx 'en_US.utf8' < <(chroot "$root" locale -a) || fail "en_US.UTF-8 isn't generated, so apt warns under pct enter"
 test -f "$root/etc/airscribe/firstboot-pending" || fail "first boot isn't armed"
 grep -q '"host": "0.0.0.0"' "$root/etc/airscribe/airscribe.config.json" || fail "it doesn't listen on the container's network"
 ! grep -q '"passwordHash": "scrypt' "$root/etc/airscribe/airscribe.config.json" || fail "the template has a password"
