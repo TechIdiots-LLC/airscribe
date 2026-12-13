@@ -2,16 +2,21 @@
 
 ## master
 ### ✨ Features and improvements
+- _...Add new stuff here..._
+
+### 🐞 Bug fixes
+- _...Add new stuff here..._
+
+## 0.14.0
+### ✨ Features and improvements
 - The `whisper-server` engine takes a `token` for a server it connects to, so AirScribe can share the Whisper model voice-lxc keeps on the card for Home Assistant (`voice-lxc share` prints the settings)
 - Admin → Findings: **Context**, the model's context window on the server, and **Answer within**, how long an answer may take. With a bigger context, the day so far gives each question more of the day (fewer items left out of a busy overview) and each answer more room (up to 16k tokens), so fewer run out; raise Answer within with it
 - Findings → The day so far: the overview synthesizes the day's calls into themes, grouping alike calls together instead of listing them hour-by-hour, so a summary like "Three fires kept them busy: Engine 3 at 12 Elm Street for smoke..." replaces a list that restates each call separately
-- _...Add new stuff here..._
 
 ### 🐞 Bug fixes
 - Findings → The day so far: an overview the model failed to write is tried again half an hour later, instead of staying as it was until the next hour, and its error stays shown until then rather than going after five minutes
 - Findings → The day so far: busy hours and long overview parts no longer fail with "the model wrote 8192 tokens without finishing its answer": an hour goes to the model in smaller chunks, and an answer that still runs out of room is asked for again a half at a time. When even that runs out, the error says how big the question was and whether the model spent its tokens thinking or answering
 - Findings → The day so far: the overview and the hour items no longer make up how a call ended. A sentence giving a time or a death that the transmissions behind it don't (a crash with injuries "declared a fatality", "closed at 1:15 PM") is left out, and the model is told not to fill one in. A point the model repeated is shown once
-- _...Add new stuff here..._
 
 ## 0.13.0
 ### ✨ Features and improvements
