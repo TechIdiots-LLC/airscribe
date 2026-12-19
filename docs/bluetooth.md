@@ -367,6 +367,11 @@ What it adds:
   answers a stranger.
 - **Scanning is a Bluetooth inquiry**, 8 seconds, listing everything that
   answers. BlueZ's scan listed only paired devices.
+- **A dongle missing at the start is tried again.** Unplugged, or not passed
+  in yet, it leaves the backend answering every command with why it couldn't
+  open it; a radio's retry tries the dongle again, at most every 30 seconds, and
+  uses it once it opens. The log then says "the Bluetooth backend started on a
+  retry". No restart is needed after plugging it back in.
 
 **A gap in Bumble 0.0.236 worked around:** when the far end closes an RFCOMM
 channel, Bumble answers but never marks the channel closed or says so. The

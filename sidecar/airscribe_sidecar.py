@@ -366,46 +366,40 @@ class SimBackend:
 
 
 class Unavailable:
-    """A backend that could not start: every command says why."""
+    """A backend that could not start: every command says why. Given `retry`, a command first tries starting it
+    again, at most every `every` seconds, so a dongle plugged back in is used without restarting AirScribe."""
 
-    def __init__(self, reason):
+    COMMANDS = ("scan", "connect", "disconnect", "radio_info", "control", "read_region", "write_region",
+                "read_bss", "write_bss", "scanner_key", "scanner_waterfall")
+
+    def __init__(self, reason, retry=None, every=30.0, clock=time.monotonic):
         self.reason = reason
+        self.retry = retry
+        self.every = every
+        self.clock = clock
+        self.tried = clock()
+        self.backend = None
 
-    def scan(self):
-        raise RuntimeError(self.reason)
+    def _backend(self):
+        if self.backend is None and self.retry and self.clock() - self.tried >= self.every:
+            self.tried = self.clock()
+            try:
+                self.backend = self.retry()
+                print("[sidecar] the Bluetooth backend started on a retry", file=sys.stderr, flush=True)
+            except RuntimeError as e:
+                self.reason = str(e)
+        if self.backend is None:
+            raise RuntimeError(self.reason)
+        return self.backend
 
-    def connect(self, _mac, _link=None):
-        raise RuntimeError(self.reason)
-
-    def disconnect(self, _mac):
-        raise RuntimeError(self.reason)
-
-    def radio_info(self, _mac):
-        raise RuntimeError(self.reason)
-
-    def control(self, _mac, _action, _value):
-        raise RuntimeError(self.reason)
-
-    def read_region(self, _mac, _region=None):
-        raise RuntimeError(self.reason)
-
-    def write_region(self, _mac, _region, _channels):
-        raise RuntimeError(self.reason)
-
-    def read_bss(self, _mac):
-        raise RuntimeError(self.reason)
-
-    def write_bss(self, _mac, _changes):
-        raise RuntimeError(self.reason)
-
-    def scanner_key(self, _mac, _key, _hold_ms=100):
-        raise RuntimeError(self.reason)
-
-    def scanner_waterfall(self, _mac, _seconds):
-        raise RuntimeError(self.reason)
+    def __getattr__(self, name):
+        if name not in self.COMMANDS:
+            raise AttributeError(name)
+        return lambda *args, **kwargs: getattr(self._backend(), name)(*args, **kwargs)
 
     def shutdown(self):
-        pass
+        if self.backend is not None:
+            self.backend.shutdown()
 
 
 class BluezBackend(LinkControls):
@@ -533,7 +527,8 @@ def main():
             # Said once, then every request gets the same answer, rather than
             # exiting and being restarted in a loop by the server
             emit({"event": "sidecar-error", "error": str(e)})
-            backend = Unavailable(str(e))
+            # A radio's retry tries the dongle again, in case it's plugged back in
+            backend = Unavailable(str(e), retry=lambda: _bumble_backend(args))
     else:
         backend = BACKENDS[args.backend]()
 

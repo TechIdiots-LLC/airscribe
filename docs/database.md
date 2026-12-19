@@ -66,6 +66,3 @@ Planned, in this order:
    with its own read-only connection (WAL allows it), so a slow query can't stop the server answering.
 6. **A large-data test:** a database of about 500,000 transmissions and 100,000 findings, and a time limit on each
    page's request and on how long the server goes without answering, so slow queries are caught before release.
-7. **The Bluetooth dongle opened again when it comes back:** a dongle missing when the sidecar starts leaves it
-   refusing every command until AirScribe restarts. It should try the dongle again (at most every 30 s, say) when a
-   radio's retry asks.

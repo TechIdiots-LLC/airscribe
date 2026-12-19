@@ -15,6 +15,8 @@
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
+- **A Bluetooth dongle plugged back in is used without a restart:** one missing when AirScribe started left every
+  radio failing until AirScribe was restarted. A radio's retry now tries the dongle again, at most every 30 seconds.
 - **Admin → Findings no longer stops AirScribe answering:** counting the findings read every one, prompt and answer
   included. With a big database on spinning disks that took many minutes, while every page got 503s. They're counted
   from an index now.
