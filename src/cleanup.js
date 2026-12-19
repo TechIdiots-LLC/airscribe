@@ -1,8 +1,11 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 
 const DAY = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 'retentionDays';
+/** How old the count of clips/ may be before the storage report starts another. */
+const CLIPS_COUNTED_MS = 10 * 60 * 1000;
 /** Packets the radios' modems decoded are kept this long. */
 export const PACKET_DAYS = 30;
 
@@ -95,7 +98,16 @@ export class Cleanup {
    */
   purge(body) {
     const rows = this.store.purgeCandidates(this.criteria(body));
-    return this.manager.deleteTransmissions(rows.map((r) => r.id));
+    return this.forget(this.manager.deleteTransmissions(rows.map((r) => r.id)));
+  }
+
+  /**
+   * @param {{deleted: number, bytes: number}} done - What a deletion freed.
+   * @returns {{deleted: number, bytes: number}} The same, once taken off the clips' count.
+   */
+  forget(done) {
+    if (this.clips && done.bytes) this.clips.bytes = Math.max(0, this.clips.bytes - done.bytes);
+    return done;
   }
 
   /**
@@ -107,7 +119,7 @@ export class Cleanup {
     const days = this.retentionDays();
     if (!days) return null;
     const rows = this.store.purgeCandidates({ before: this.now() - days * DAY });
-    const done = this.manager.deleteTransmissions(rows.map((r) => r.id));
+    const done = this.forget(this.manager.deleteTransmissions(rows.map((r) => r.id)));
     this.last = { at: this.now(), days, ...done };
     if (done.deleted) console.log(`[cleanup] deleted ${done.deleted} transmissions older than ${days} days`);
     return this.last;
@@ -136,33 +148,63 @@ export class Cleanup {
     clearInterval(this.timer);
   }
 
-  /** @returns {object} For Admin → Storage. */
+  /**
+   * For Admin → Storage. The clips' size is the last count, kept current by deletions; a count older than ten minutes
+   * starts another in the background, as walking every clip on a slow disk would stop the server answering.
+   * @returns {object} The report; clipBytes is null until the first count is done.
+   */
   report() {
     const db = join(this.dataDir, 'airscribe.sqlite');
     const size = (f) => (existsSync(f) ? statSync(f).size : 0);
+    this.countClips().catch(() => {});
     return {
       ...this.store.storageStats(),
-      clipBytes: this.clipBytes(),
+      clipBytes: this.clips?.bytes ?? null,
+      clipsCountedAt: this.clips?.at ?? null,
       databaseBytes: size(db) + size(`${db}-wal`),
       retentionDays: this.retentionDays(),
       lastSweep: this.last,
     };
   }
 
-  /** @returns {number} Bytes of audio under clips/. */
-  clipBytes() {
+  /**
+   * Count the audio under clips/, unless a count is underway or recent.
+   * @param {number} [maxAgeMs] - How old a count may be and still stand.
+   * @returns {Promise<number>} The bytes.
+   */
+  countClips(maxAgeMs = CLIPS_COUNTED_MS) {
+    if (this.counting) return this.counting;
+    if (this.clips && this.now() - this.clips.at < maxAgeMs) return Promise.resolve(this.clips.bytes);
+    const at = this.now();
+    this.counting = this.clipBytes()
+      .then((bytes) => {
+        this.clips = { bytes, at };
+        return bytes;
+      })
+      .catch((e) => {
+        console.warn(`[cleanup] couldn't count the clips: ${e.message}`);
+        throw e;
+      })
+      .finally(() => {
+        this.counting = null;
+      });
+    return this.counting;
+  }
+
+  /** @returns {Promise<number>} Bytes of audio under clips/, read without holding up the server. */
+  async clipBytes() {
     let total = 0;
-    const walk = (dir) => {
+    const walk = async (dir) => {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- our own data folder
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
+      for (const e of await readdir(dir, { withFileTypes: true })) {
         const p = join(dir, e.name);
-        if (e.isDirectory()) walk(p);
+        if (e.isDirectory()) await walk(p);
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- as above
-        else if (e.isFile()) total += statSync(p).size;
+        else if (e.isFile()) total += (await stat(p)).size;
       }
     };
     const clips = join(this.dataDir, 'clips');
-    if (existsSync(clips)) walk(clips);
+    if (existsSync(clips)) await walk(clips);
     return total;
   }
 

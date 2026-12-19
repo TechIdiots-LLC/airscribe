@@ -6,6 +6,8 @@
   transmission is saved, and a save no longer waits for the whole file to reach the disk (docs/database.md).
 - **Quicker starts:** a clean-up that read every transcript each time AirScribe started now runs once. On a big
   database on spinning disks, that was minutes before the page came up.
+- **Admin → Storage opens at once:** the audio's size is counted in the background, at most every ten minutes, and
+  deletions come off it straight away. It showed nothing until every clip had been measured.
 - Admin → Findings: **Backup**, a second server asked when the main one can't be reached, doesn't answer in time or fails (5xx), with the same model and key (a second llm-router, say). After the main one fails, the backup is asked first for two minutes, so each transmission doesn't wait on a server that's down. What was sent shows "from the backup" when it answered
 - _...Add new stuff here..._
 

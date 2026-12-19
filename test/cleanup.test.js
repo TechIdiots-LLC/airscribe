@@ -129,12 +129,25 @@ test('keeping N days: off until set, then deletes what is older, and says what i
 
 test('the storage report counts what is kept', { skip: !sqlite }, async () => {
   const { cleanup } = await setup();
-  const r = cleanup.report();
+  let r = cleanup.report();
   assert.equal(r.count, 5);
   assert.equal(r.oldest, NOW - 5 * DAY);
-  assert.equal(r.clipBytes, 5 * 1500);
+  assert.equal(r.clipBytes, null, 'the clips are counted in the background, not while the page waits');
   assert.ok(r.databaseBytes > 0);
   assert.equal(r.retentionDays, null);
+  await cleanup.countClips();
+  r = cleanup.report();
+  assert.equal(r.clipBytes, 5 * 1500);
+  assert.equal(r.clipsCountedAt, NOW);
+});
+
+test('a deletion comes off the clips counted, without counting them again', { skip: !sqlite }, async () => {
+  const { cleanup } = await setup();
+  await cleanup.countClips();
+  cleanup.setRetentionDays('2');
+  const r = cleanup.sweep();
+  assert.equal(r.bytes, 3000);
+  assert.equal(cleanup.report().clipBytes, 5 * 1500 - 3000);
 });
 
 test("whisper.cpp's stored [BLANK_AUDIO] is cleaned once, when an older database opens", { skip: !sqlite }, async () => {

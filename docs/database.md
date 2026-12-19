@@ -20,6 +20,12 @@ A new version upgrades the database in place as it opens: new tables and columns
 read a whole table runs once, and `PRAGMA user_version` records the last one done, so later starts don't read it
 again.
 
+## Admin → Storage
+
+The audio's size is counted in the background, at most every ten minutes, and each deletion is taken off it at once:
+counting every clip while the page waits would hold up the server on a slow disk. Until the first count is done,
+the page shows "Audio: counting".
+
 ## Keeping it quick
 
 What AirScribe keeps grows every day it listens. To keep pages and startups quick:
