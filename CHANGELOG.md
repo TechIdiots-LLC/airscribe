@@ -10,6 +10,9 @@
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
+- **Admin → Findings no longer stops AirScribe answering:** counting the findings read every one, prompt and answer
+  included. With a big database on spinning disks that took many minutes, while every page got 503s. They're counted
+  from an index now.
 - _...Add new stuff here..._
 
 ## 0.14.0

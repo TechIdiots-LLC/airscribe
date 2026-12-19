@@ -1015,3 +1015,11 @@ test('signed-in users read Findings, only an admin changes it, the public neithe
     server.close();
   }
 });
+
+test('Admin → Findings counts them from an index, not by reading every finding', { skip: !sqlite }, async () => {
+  const { store, findings } = await setUp();
+  const plan = (sql) => store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail).join(' | ');
+  assert.match(plan("SELECT count(*) AS n FROM findings WHERE status != 'copy'"), /COVERING INDEX findings_status/);
+  assert.match(plan('SELECT count(*) AS n FROM finding_hits'), /COVERING INDEX/);
+  assert.deepEqual(findings.settings().counts, { findings: 0, hits: 0 });
+});

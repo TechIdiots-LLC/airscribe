@@ -481,6 +481,8 @@ export class Findings {
         status TEXT NOT NULL, model TEXT, result TEXT, error TEXT,
         created_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS findings_time ON findings(created_at);
+      -- Admin → Findings counts them by status: without it, reading every row's prompt and answer
+      CREATE INDEX IF NOT EXISTS findings_status ON findings(status);
       -- What the admins watch for, and where it turned up
       CREATE TABLE IF NOT EXISTS finding_watches (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
