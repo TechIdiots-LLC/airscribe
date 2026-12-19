@@ -20,6 +20,23 @@ test('store round-trips radios and transmissions', { skip: !sqlite }, async () =
   assert.equal(s.transmissions().length, 2, 'transmissions outlive the radio');
 });
 
+test('a database file is opened for speed: write-ahead log, a bigger cache, a wait for a lock', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const { mkdtempSync, readdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'htdb-'));
+  const s = new Store(join(dir, 'a.sqlite'));
+  const pragma = (name) => Object.values(s.db.prepare(`PRAGMA ${name}`).get())[0];
+  assert.equal(pragma('journal_mode'), 'wal');
+  assert.equal(pragma('synchronous'), 1, 'NORMAL');
+  assert.equal(pragma('busy_timeout'), 5000);
+  assert.equal(pragma('cache_size'), -65536, '64 MB');
+  s.addTransmission({ mac: 'AA:BB:CC:DD:EE:FF', startedAt: 1, durationMs: 100, audioFile: 'a.wav' });
+  s.close();
+  assert.deepEqual(readdirSync(dir), ['a.sqlite'], 'closing folds the write-ahead log back in');
+});
+
 test('a database written before the transmit column is upgraded in place', { skip: !sqlite }, async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const { Store } = await import('../src/store.js');

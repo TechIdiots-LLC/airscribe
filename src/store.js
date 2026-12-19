@@ -20,6 +20,9 @@ export class Store {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-configured dataDir
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
+    // Readers don't wait on a write, and a commit doesn't sync the whole file (docs/database.md)
+    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;
+                  PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY;`);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS radios (
         mac TEXT PRIMARY KEY, name TEXT NOT NULL, model TEXT, added_at INTEGER NOT NULL,
@@ -76,6 +79,15 @@ export class Store {
       CREATE INDEX IF NOT EXISTS packets_tx ON packets(transmission_id);
     `);
     this.migrate();
+    // Fresh statistics for the query planner, kept short on a big database; then hourly
+    this.db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;');
+    this.tidy = setInterval(() => this.optimize(), 3_600_000);
+    this.tidy.unref?.();
+  }
+
+  /** @returns {void} Let SQLite refresh the statistics its query planner uses. */
+  optimize() {
+    this.db.exec('PRAGMA optimize');
   }
 
   /**
@@ -940,6 +952,8 @@ export class Store {
 
   /** @returns {void} */
   close() {
+    clearInterval(this.tidy);
+    this.optimize();
     this.db.close();
   }
 }
