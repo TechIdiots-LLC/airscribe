@@ -237,6 +237,51 @@ class UnavailableTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "could not open the Bluetooth dongle"):
                 call()
 
+    def test_a_dongle_plugged_back_in_is_used_at_the_next_retry(self):
+        import airscribe_sidecar as sidecar
+        clock = [100.0]
+        plugged = [False]
+        made = []
+
+        class Started:
+            def __init__(self):
+                self.shut = False
+
+            def connect(self, mac, link=None):
+                return f"connected {mac}"
+
+            def shutdown(self):
+                self.shut = True
+
+        def retry():
+            if not plugged[0]:
+                raise RuntimeError("could not open the Bluetooth dongle usb:0: still missing")
+            made.append(Started())
+            return made[-1]
+
+        u = sidecar.Unavailable("could not open the Bluetooth dongle usb:0", retry=retry, every=30.0,
+                                clock=lambda: clock[0])
+        with self.assertRaisesRegex(RuntimeError, "could not open"):
+            u.connect(RADIO)
+        self.assertEqual(made, [], "not tried again within 30 s")
+        clock[0] += 31
+        with self.assertRaisesRegex(RuntimeError, "still missing"):
+            u.connect(RADIO)
+        plugged[0] = True
+        clock[0] += 10
+        with self.assertRaises(RuntimeError):
+            u.connect(RADIO)
+        self.assertEqual(made, [], "the last try was only 10 s ago")
+        clock[0] += 25
+        self.assertEqual(u.connect(RADIO), f"connected {RADIO}")
+        self.assertEqual(len(made), 1)
+        self.assertEqual(u.connect(RADIO), f"connected {RADIO}", "once open, it's used without another try")
+        self.assertEqual(len(made), 1)
+        u.shutdown()
+        self.assertTrue(made[0].shut)
+        with self.assertRaises(AttributeError):
+            u.not_a_command
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -146,7 +146,8 @@ const plural = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 function renderStorage(r) {
   $('storage-summary').replaceChildren(el('p', {},
     r.count ? `${plural(r.count, 'transmission')}, ${day(r.oldest)} to ${day(r.newest)}. ` : 'No transmissions yet. ',
-    `Audio ${size(r.clipBytes)}, database ${size(r.databaseBytes)}.`));
+    r.clipBytes === null ? 'Audio: counting, ' : `Audio ${size(r.clipBytes)}, `,
+    `database ${size(r.databaseBytes)}.`));
   $('keep-days').value = r.retentionDays ?? '';
   const last = r.lastSweep;
   $('keep-status').textContent = r.retentionDays
@@ -155,9 +156,12 @@ function renderStorage(r) {
     : 'Off: transmissions are kept until they’re deleted here.';
 }
 
-async function loadStorage() {
+async function loadStorage(tries = 0) {
   try {
-    renderStorage(await api('/admin/storage'));
+    const r = await api('/admin/storage');
+    renderStorage(r);
+    // The clips are counted in the background: ask again, for up to two minutes, until the count is in
+    if (r.clipBytes === null && tries < 24) setTimeout(() => loadStorage(tries + 1), 5000);
   } catch (e) {
     $('storage-summary').replaceChildren(el('p', { className: 'tx-text error' }, e.message));
   }

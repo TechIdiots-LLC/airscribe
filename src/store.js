@@ -3,6 +3,45 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { STATIC_DB, isStatic } from './quality.js';
 
+// The last one-time clean-up migrate() has run (PRAGMA user_version)
+const SCHEMA_VERSION = 1;
+// whisper.cpp's marker for a clip it heard nothing in
+const BLANK = '[BLANK_AUDIO]';
+// A statement slower than this is logged with its SQL (docs/database.md#slow-queries)
+const SLOW_MS = 250;
+
+/**
+ * Time every statement on a connection, and log the slow ones: the connection is shared, so this covers every module.
+ * @param {DatabaseSync} db - The connection.
+ * @param {{slowMs?: number, log?: (line: string) => void}} [o] - The threshold, and where the lines go.
+ * @returns {DatabaseSync} The same connection.
+ */
+function timed(db, { slowMs = SLOW_MS, log = (line) => console.warn(line) } = {}) {
+  const done = (sql, start) => {
+    const ms = performance.now() - start;
+    if (ms >= slowMs) log(`[db] slow, ${Math.round(ms)} ms: ${sql.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+  };
+  const time = (sql, fn, self, args) => {
+    const start = performance.now();
+    try {
+      return fn.apply(self, args);
+    } finally {
+      done(sql, start);
+    }
+  };
+  const prepare = db.prepare.bind(db);
+  const exec = db.exec.bind(db);
+  db.prepare = (sql) => new Proxy(prepare(sql), {
+    get(st, name) {
+      const v = Reflect.get(st, name, st);
+      if (typeof v !== 'function') return v;
+      return ['run', 'get', 'all'].includes(name) ? (...args) => time(sql, v, st, args) : v.bind(st);
+    },
+  });
+  db.exec = (sql) => time(sql, exec, db, [sql]);
+  return db;
+}
+
 /**
  * Radios and transmissions, in SQLite. `node:sqlite` needs Node 22.5+, which
  * is why package.json pins the engine; it keeps the project free of native
@@ -12,14 +51,19 @@ export class Store {
   /**
    * @param {string} file - Database path, or ':memory:'.
    * @param {string | null} [defaultEngine] - Whose transcript `text` reports.
+   * @param {{slowMs?: number, log?: (line: string) => void}} [slow] - When a statement counts as slow, and where it's
+   *   logged.
    */
-  constructor(file, defaultEngine = null) {
+  constructor(file, defaultEngine = null, slow = {}) {
     // Named so `text` can mean "what the default engine heard" rather than
     // whichever transcript happens to be first.
     this.defaultEngine = defaultEngine;
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-configured dataDir
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-    this.db = new DatabaseSync(file);
+    this.db = timed(new DatabaseSync(file), slow);
+    // Readers don't wait on a write, and a commit doesn't sync the whole file (docs/database.md)
+    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;
+                  PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY;`);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS radios (
         mac TEXT PRIMARY KEY, name TEXT NOT NULL, model TEXT, added_at INTEGER NOT NULL,
@@ -76,6 +120,15 @@ export class Store {
       CREATE INDEX IF NOT EXISTS packets_tx ON packets(transmission_id);
     `);
     this.migrate();
+    // Fresh statistics for the query planner, kept short on a big database; then hourly
+    this.db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;');
+    this.tidy = setInterval(() => this.optimize(), 3_600_000);
+    this.tidy.unref?.();
+  }
+
+  /** @returns {void} Let SQLite refresh the statistics its query planner uses. */
+  optimize() {
+    this.db.exec('PRAGMA optimize');
   }
 
   /**
@@ -122,10 +175,15 @@ export class Store {
       this.db.exec("ALTER TABLE packets ADD COLUMN decoded_by TEXT NOT NULL DEFAULT 'radio'");
     }
     this.migrateTranscripts(columns);
-    // whisper.cpp's "heard nothing" marker, stored as text before the engines
-    // dropped it: without this, those clips would never count as no speech
-    this.db.exec(`UPDATE transcripts SET text = trim(replace(text, '[BLANK_AUDIO]', ''))
-                   WHERE text LIKE '%[BLANK_AUDIO]%'`);
+    // Clean-ups that read a whole table run once each; user_version records the last one done
+    const version = this.db.prepare('PRAGMA user_version').get().user_version;
+    if (version < 1) {
+      // whisper.cpp's "heard nothing" marker, stored as text before the engines
+      // dropped it: without this, those clips would never count as no speech
+      this.db.exec(`UPDATE transcripts SET text = trim(replace(text, '${BLANK}', ''))
+                     WHERE text LIKE '%${BLANK}%'`);
+    }
+    if (version < SCHEMA_VERSION) this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
 
   /**
@@ -334,6 +392,7 @@ export class Store {
    * @returns {void}
    */
   saveTranscript(id, engine, { status, text = null, error = null }) {
+    if (text?.includes(BLANK)) text = text.replaceAll(BLANK, '').trim();
     this.db
       .prepare(
         `INSERT INTO transcripts (transmission_id, engine, status, text, error, created_at)
@@ -940,6 +999,8 @@ export class Store {
 
   /** @returns {void} */
   close() {
+    clearInterval(this.tidy);
+    this.optimize();
     this.db.close();
   }
 }
