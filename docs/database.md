@@ -14,6 +14,12 @@ recent changes are in `airscribe.sqlite-wal` beside the file: copy the three fil
 Once an hour, and when it stops, AirScribe lets SQLite refresh the statistics its query planner uses
 (`PRAGMA optimize`).
 
+## Upgrades
+
+A new version upgrades the database in place as it opens: new tables and columns are added. A clean-up that has to
+read a whole table runs once, and `PRAGMA user_version` records the last one done, so later starts don't read it
+again.
+
 ## Keeping it quick
 
 What AirScribe keeps grows every day it listens. To keep pages and startups quick:

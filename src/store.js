@@ -3,6 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { STATIC_DB, isStatic } from './quality.js';
 
+// The last one-time clean-up migrate() has run (PRAGMA user_version)
+const SCHEMA_VERSION = 1;
+// whisper.cpp's marker for a clip it heard nothing in
+const BLANK = '[BLANK_AUDIO]';
+
 /**
  * Radios and transmissions, in SQLite. `node:sqlite` needs Node 22.5+, which
  * is why package.json pins the engine; it keeps the project free of native
@@ -134,10 +139,15 @@ export class Store {
       this.db.exec("ALTER TABLE packets ADD COLUMN decoded_by TEXT NOT NULL DEFAULT 'radio'");
     }
     this.migrateTranscripts(columns);
-    // whisper.cpp's "heard nothing" marker, stored as text before the engines
-    // dropped it: without this, those clips would never count as no speech
-    this.db.exec(`UPDATE transcripts SET text = trim(replace(text, '[BLANK_AUDIO]', ''))
-                   WHERE text LIKE '%[BLANK_AUDIO]%'`);
+    // Clean-ups that read a whole table run once each; user_version records the last one done
+    const version = this.db.prepare('PRAGMA user_version').get().user_version;
+    if (version < 1) {
+      // whisper.cpp's "heard nothing" marker, stored as text before the engines
+      // dropped it: without this, those clips would never count as no speech
+      this.db.exec(`UPDATE transcripts SET text = trim(replace(text, '${BLANK}', ''))
+                     WHERE text LIKE '%${BLANK}%'`);
+    }
+    if (version < SCHEMA_VERSION) this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
 
   /**
@@ -346,6 +356,7 @@ export class Store {
    * @returns {void}
    */
   saveTranscript(id, engine, { status, text = null, error = null }) {
+    if (text?.includes(BLANK)) text = text.replaceAll(BLANK, '').trim();
     this.db
       .prepare(
         `INSERT INTO transcripts (transmission_id, engine, status, text, error, created_at)

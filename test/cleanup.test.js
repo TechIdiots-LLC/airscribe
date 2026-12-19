@@ -137,16 +137,40 @@ test('the storage report counts what is kept', { skip: !sqlite }, async () => {
   assert.equal(r.retentionDays, null);
 });
 
-test("whisper.cpp's stored [BLANK_AUDIO] is cleaned when the database opens", { skip: !sqlite }, async () => {
+test("whisper.cpp's stored [BLANK_AUDIO] is cleaned once, when an older database opens", { skip: !sqlite }, async () => {
   const { Store } = await import('../src/store.js');
+  const { DatabaseSync } = await import('node:sqlite');
   const file = join(mkdtempSync(join(tmpdir(), 'airscribe-blank-')), 'a.sqlite');
   let s = new Store(file, 'base');
   const id = s.addTransmission({ mac: MAC, startedAt: 1, durationMs: 500, audioFile: 'a.wav' });
-  s.saveTranscript(id, 'base', { status: 'done', text: ' [BLANK_AUDIO]' });
+  s.saveTranscript(id, 'base', { status: 'done', text: 'x' });
   s.close();
+  // As an AirScribe from before the clean-up left it
+  const old = new DatabaseSync(file);
+  old.exec("UPDATE transcripts SET text = ' [BLANK_AUDIO]'; PRAGMA user_version = 0;");
+  old.close();
   s = new Store(file, 'base');
   assert.equal(s.transcripts(id)[0].text, '');
   assert.equal(s.countTransmissions({ speech: true }), 0, 'so it counts as no speech');
+  s.close();
+  // Done once: opening again doesn't read every transcript looking for it
+  const later = new DatabaseSync(file);
+  later.exec("UPDATE transcripts SET text = ' [BLANK_AUDIO]'");
+  later.close();
+  s = new Store(file, 'base');
+  assert.equal(s.transcripts(id)[0].text, ' [BLANK_AUDIO]');
+  s.close();
+});
+
+test('a transcript is saved without the [BLANK_AUDIO] marker', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const s = new Store(':memory:', 'base');
+  const id = s.addTransmission({ mac: MAC, startedAt: 1, durationMs: 500, audioFile: 'a.wav' });
+  s.saveTranscript(id, 'base', { status: 'done', text: ' [BLANK_AUDIO]' });
+  assert.equal(s.transcripts(id)[0].text, '');
+  assert.equal(s.countTransmissions({ speech: true }), 0, 'so it counts as no speech');
+  s.saveTranscript(id, 'base', { status: 'done', text: '[BLANK_AUDIO] Copy that.' });
+  assert.equal(s.transcripts(id)[0].text, 'Copy that.');
 });
 
 test('the API: deleting and Admin → Storage are for admins only', { skip: !sqlite }, async () => {
