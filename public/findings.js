@@ -74,6 +74,7 @@ function render(s) {
   $('fd-enabled').checked = s.enabled;
   $('fd-api').value = s.api;
   $('fd-url').value = s.url ?? '';
+  $('fd-backupUrl').value = s.backupUrl ?? '';
   $('fd-model').value = s.model ?? '';
   $('fd-key').value = '';
   $('fd-key').placeholder = s.apiKey ? 'saved' : 'if the server wants one';
@@ -374,7 +375,7 @@ const sentBox = (label, text, usage) => el('details', { className: 'fd-sent' },
   el('summary', { className: 'meta' }, label, usage ? ` · ${tokens(usage)}` : ''), el('pre', {}, text));
 function tokens(u) {
   return [u.prompt != null ? `${u.prompt.toLocaleString()} tokens in` : '', u.answer != null ? `${u.answer.toLocaleString()} out` : '',
-    u.ms != null ? `${(u.ms / 1000).toFixed(1)} s` : ''].filter(Boolean).join(', ');
+    u.ms != null ? `${(u.ms / 1000).toFixed(1)} s` : '', u.backup ? 'from the backup' : ''].filter(Boolean).join(', ');
 }
 
 /**
@@ -480,7 +481,7 @@ $('fd-save').onclick = async () => {
     render(await api('/admin/findings', {
       method: 'PUT',
       body: {
-        enabled: $('fd-enabled').checked, api: $('fd-api').value, url: $('fd-url').value,
+        enabled: $('fd-enabled').checked, api: $('fd-api').value, url: $('fd-url').value, backupUrl: $('fd-backupUrl').value,
         model: $('fd-model').value, apiKey: $('fd-key').value, webhook: $('fd-webhook').value,
         keepDays: $('fd-keep').value,
         ...Object.fromEntries(CONTEXT.map((k) => [k, $(`fd-${k}`).value])),

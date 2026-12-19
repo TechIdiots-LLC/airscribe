@@ -26,7 +26,7 @@ import { nameKey } from './uniden.js';
 import { clockAt, timesIn, twelveHour, withoutTimes } from './times.js';
 
 const KEYS = {
-  enabled: 'findings.enabled', api: 'findings.api', url: 'findings.url', model: 'findings.model',
+  enabled: 'findings.enabled', api: 'findings.api', url: 'findings.url', backupUrl: 'findings.backupUrl', model: 'findings.model',
   apiKey: 'findings.apiKey', webhook: 'findings.webhook', keepDays: 'findings.keepDays', againEngine: 'findings.againEngine',
   digest: 'findings.digest',
 };
@@ -51,6 +51,7 @@ export const CONTEXT = {
 };
 const OVERLAP_MS = 1000;             // two radios' clips of one call: one can start or end a second off
 const ANSWER_MAX = 2048;           // tokens a model may write, thinking included: an answer is a few hundred
+const MAIN_DOWN_MS = 2 * 60 * 1000;  // after the main server fails, the backup is asked first for this long
 const QUEUE_MAX = 5000;
 const SWEEP_MS = 60 * 60 * 1000;
 const LEARN_MS = 15 * 60 * 1000;     // working out local terms, when nothing is waiting to be read
@@ -472,6 +473,7 @@ export class Findings {
     this.queue = [];
     this.running = null;
     this.lastError = null;
+    this.mainDownUntil = 0;
     this.db.exec(`
       -- What the model found in one transmission (docs/findings.md)
       CREATE TABLE IF NOT EXISTS findings (
@@ -591,6 +593,7 @@ export class Findings {
       enabled: this.get('enabled') === '1',
       api: this.get('api'),
       url: this.get('url'),
+      backupUrl: this.get('backupUrl'),
       model: this.get('model'),
       apiKey: Boolean(this.store.setting(KEYS.apiKey)),
       webhook: this.get('webhook'),
@@ -701,10 +704,10 @@ export class Findings {
 
   /**
    * Save the Admin page's form. An API key left blank keeps the saved one.
-   * @param {object} body - enabled, api, url, model, apiKey, webhook, keepDays, CONTEXT's numbers; or forgetKey.
+   * @param {object} body - enabled, api, url, backupUrl, model, apiKey, webhook, keepDays, CONTEXT's numbers; or forgetKey.
    * @returns {object} settings().
    */
-  save({ enabled, api, url, model, apiKey, webhook, keepDays, forgetKey, againEngine, digest, ...rest } = {}) {
+  save({ enabled, api, url, backupUrl, model, apiKey, webhook, keepDays, forgetKey, againEngine, digest, ...rest } = {}) {
     if (againEngine !== undefined && againEngine !== '') {
       if (!this.manager?.engines?.get?.(String(againEngine))?.prompts) throw fail('hear clips again with an engine that takes a prompt (whisper-server)');
     }
@@ -723,6 +726,7 @@ export class Findings {
     };
     if (api !== undefined && !['ollama', 'openai'].includes(api)) throw fail('the server is ollama or openai');
     const u = url === undefined ? undefined : http(url, 'server address');
+    const b = backupUrl === undefined ? undefined : http(backupUrl, 'backup address');
     const w = webhook === undefined ? undefined : http(webhook, 'webhook');
     const m = model === undefined ? undefined : String(model).trim();
     if (m !== undefined && (m.length > 200 || /\s/.test(m))) throw fail('that isn’t a model name');
@@ -735,6 +739,7 @@ export class Findings {
     if (on && !(u ?? this.get('url'))) throw fail('give the server’s address before turning it on');
     if (api !== undefined) this.store.setSetting(KEYS.api, api);
     if (u !== undefined) this.store.setSetting(KEYS.url, u || null);
+    if (b !== undefined) this.store.setSetting(KEYS.backupUrl, b || null);
     if (m !== undefined) this.store.setSetting(KEYS.model, m || null);
     if (w !== undefined) this.store.setSetting(KEYS.webhook, w || null);
     if (days !== undefined) this.store.setSetting(KEYS.keepDays, days);
@@ -839,17 +844,38 @@ export class Findings {
         }];
     // A model loading onto the card for the first call takes a while; a long answer longer
     const wait = this.number('timeoutSeconds');
+    // The backup, same model and key, is tried only when the main server can't be reached, times out or fails (5xx);
+    // after that it goes first for a while, so each call doesn't wait on a server that's down
+    const backup = this.get('backupUrl');
+    const servers = backup && backup !== url ? [url, backup] : [url];
+    if (servers.length > 1 && this.mainDownUntil > this.now()) servers.reverse();
+    const failed = [];
     let res;
-    try {
-      res = await this.fetch(`${url}${path}`, {
-        method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(wait * 1000),
-      });
-    } catch (e) {
-      if (e.name === 'TimeoutError') throw new Error(`${url} didn’t answer within ${wait % 60 ? `${wait} seconds` : `${wait / 60} minutes`}`);
-      throw new Error(`can’t reach ${url}: ${e.cause?.message ?? e.message}`);
+    let used;
+    for (const [i, server] of servers.entries()) {
+      const last = i === servers.length - 1;
+      try {
+        res = await this.fetch(`${server}${path}`, {
+          method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(wait * 1000),
+        });
+      } catch (e) {
+        failed.push(e.name === 'TimeoutError' ? `${server} didn’t answer within ${wait % 60 ? `${wait} seconds` : `${wait / 60} minutes`}`
+          : `can’t reach ${server}: ${e.cause?.message ?? e.message}`);
+        if (server === url && backup) this.mainDownUntil = this.now() + MAIN_DOWN_MS;
+        if (last) throw new Error(failed.join('; '));
+        continue;
+      }
+      if (res.status >= 500 && !last) {
+        failed.push(`${server} answered ${res.status}`);
+        if (server === url) this.mainDownUntil = this.now() + MAIN_DOWN_MS;
+        continue;
+      }
+      if (server === url) this.mainDownUntil = 0;
+      used = server;
+      break;
     }
     const reply = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`${url} answered ${res.status}: ${reply?.error?.message ?? reply?.error ?? res.statusText}`);
+    if (!res.ok) throw new Error([...failed, `${used} answered ${res.status}: ${reply?.error?.message ?? reply?.error ?? res.statusText}`].join('; '));
     const content = ollama ? reply?.message?.content : reply?.choices?.[0]?.message?.content;
     // Stopped at the most it may write: a model going round in circles, not an answer
     if ((ollama ? reply?.done_reason : reply?.choices?.[0]?.finish_reason) === 'length') {
@@ -867,7 +893,7 @@ export class Findings {
     const usage = ollama
       ? { prompt: n(reply?.prompt_eval_count), answer: n(reply?.eval_count) }
       : { prompt: n(reply?.usage?.prompt_tokens), answer: n(reply?.usage?.completion_tokens) };
-    return { reply: parseReply(content), usage: { ...usage, ms: this.now() - t0 } };
+    return { reply: parseReply(content), usage: { ...usage, ms: this.now() - t0, ...(used !== url ? { backup: true } : {}) } };
   }
 
   /**

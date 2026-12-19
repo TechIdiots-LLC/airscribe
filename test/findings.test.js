@@ -780,6 +780,65 @@ test('an OpenAI-style server is asked the OpenAI way', { skip: !sqlite }, async 
   assert.throws(() => findings.save({ url: 'ftp://x' }), /http:\/\/ or https:\/\//);
 });
 
+test('a backup server answers when the main one can’t, and goes first for a while after', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const { Findings } = await import('../src/findings.js');
+  let clock = 1_800_000_000_000;
+  const asked = [];
+  let mainUp = false;
+  let mainStatus = 200;
+  const fetch = async (url, opts) => {
+    asked.push(url);
+    if (url.startsWith('http://main.invalid')) {
+      if (!mainUp) throw Object.assign(new TypeError('fetch failed'), { cause: new Error('EHOSTUNREACH') });
+      if (mainStatus !== 200) return Response.json({ error: 'model failed to load' }, { status: mainStatus });
+    }
+    return Response.json({ message: { content: '{"summary":"ok"}' }, prompt_eval_count: 10, eval_count: 2 });
+  };
+  const findings = new Findings({ store: new Store(':memory:', 'base'), fetch, now: () => clock });
+  findings.save({ api: 'ollama', url: 'http://main.invalid:11435', backupUrl: 'http://backup.invalid:11435/', model: 'fast' });
+  assert.equal(findings.settings().backupUrl, 'http://backup.invalid:11435', 'kept without its trailing slash');
+
+  // Main down: the backup answers, and the answer says so
+  const t = await findings.test();
+  assert.deepEqual(asked, ['http://main.invalid:11435/api/chat', 'http://backup.invalid:11435/api/chat']);
+  assert.equal(t.found.summary, 'ok');
+  const { usage } = await findings.ask('x');
+  assert.equal(usage.backup, true);
+  // Within two minutes the backup goes first: no waiting on the main server each time
+  assert.equal(asked.at(-1), 'http://backup.invalid:11435/api/chat');
+  assert.equal(asked.length, 3);
+
+  // Two minutes on, the main server is tried first again, and once it answers it stays first
+  clock += 2 * 60 * 1000 + 1;
+  mainUp = true;
+  const back = await findings.ask('x');
+  assert.equal(asked.at(-1), 'http://main.invalid:11435/api/chat');
+  assert.equal(back.usage.backup, undefined);
+
+  // A 5xx from the main server goes to the backup too; a 4xx is the request's fault, and isn't retried
+  mainStatus = 500;
+  clock += 3 * 60 * 1000;
+  await findings.ask('x');
+  assert.deepEqual(asked.slice(-2), ['http://main.invalid:11435/api/chat', 'http://backup.invalid:11435/api/chat']);
+  clock += 3 * 60 * 1000;
+  mainStatus = 400;
+  const before = asked.length;
+  await assert.rejects(findings.ask('x'), /main.invalid:11435 answered 400: model failed to load/);
+  assert.equal(asked.length, before + 1, 'not sent to the backup');
+
+  // Both down: the error names both
+  mainUp = false;
+  const down = new Findings({ store: new Store(':memory:', 'base'), now: () => clock,
+    fetch: async () => { throw Object.assign(new TypeError('fetch failed'), { cause: new Error('ECONNREFUSED') }); } });
+  down.save({ api: 'ollama', url: 'http://main.invalid', backupUrl: 'http://backup.invalid', model: 'fast' });
+  await assert.rejects(down.test(), /can’t reach http:\/\/main.invalid: ECONNREFUSED; can’t reach http:\/\/backup.invalid: ECONNREFUSED/);
+  assert.throws(() => down.save({ backupUrl: 'ftp://x' }), /the backup address is an http/);
+  // Left empty: no backup
+  down.save({ backupUrl: '' });
+  assert.equal(down.settings().backupUrl, '');
+});
+
 test('local terms: known ones and guesses go with a transmission that says them; codes are collected and worked out', { skip: !sqlite }, async () => {
   const { store, findings, calls, say, clock } = await setUp({ answer: { summary: 'Car 3 is code 4', terms: ['Q5', 'Rumpus'] } });
   findings.save({ enabled: true, url: 'http://llm.invalid:11434' });

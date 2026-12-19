@@ -2,6 +2,7 @@
 
 ## master
 ### ✨ Features and improvements
+- Admin → Findings: **Backup**, a second server asked when the main one can't be reached, doesn't answer in time or fails (5xx), with the same model and key (a second llm-router, say). After the main one fails, the backup is asked first for two minutes, so each transmission doesn't wait on a server that's down. What was sent shows "from the backup" when it answered
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
