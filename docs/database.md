@@ -26,6 +26,20 @@ The audio's size is counted in the background, at most every ten minutes, and ea
 counting every clip while the page waits would hold up the server on a slow disk. Until the first count is done,
 the page shows "Audio: counting".
 
+## Slow queries
+
+AirScribe reads and writes the database on its one thread, so a slow query holds up everything else: pages, the
+radios, `/healthz`. Two kinds of line in its log (`journalctl -u airscribe`) say when that happens:
+
+```
+[db] slow, 1834 ms: SELECT count(*) AS n FROM findings WHERE status != 'copy'
+[server] stalled for 2.1 s: nothing was answered meanwhile
+```
+
+A `[db]` line is any statement that took 250 ms or more, with its SQL. A `[server]` line is a stretch of a second or
+more when nothing was answered; a `[db]` line just before it usually names the cause. A proxy in front of AirScribe
+gives 503s while it's stalled.
+
 ## Keeping it quick
 
 What AirScribe keeps grows every day it listens. To keep pages and startups quick:

@@ -8,6 +8,9 @@
   database on spinning disks, that was minutes before the page came up.
 - **Admin → Storage opens at once:** the audio's size is counted in the background, at most every ten minutes, and
   deletions come off it straight away. It showed nothing until every clip had been measured.
+- **Slow queries say so in the log:** a statement taking 250 ms or more is logged with its SQL (`[db] slow, …`), and a
+  second or more when the server answered nothing is logged too (`[server] stalled …`), so a slowdown names its
+  cause (docs/database.md#slow-queries).
 - Admin → Findings: **Backup**, a second server asked when the main one can't be reached, doesn't answer in time or fails (5xx), with the same model and key (a second llm-router, say). After the main one fails, the backup is asked first for two minutes, so each transmission doesn't wait on a server that's down. What was sent shows "from the backup" when it answered
 - _...Add new stuff here..._
 

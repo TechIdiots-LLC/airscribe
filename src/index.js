@@ -20,6 +20,7 @@ import { homeOf } from './home.js';
 import { Sdr, followOthers } from './sdr/index.js';
 import { Links } from './links.js';
 import { linkOf } from './models.js';
+import { watchStalls } from './stalls.js';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -53,6 +54,8 @@ console.log(
     ` (default: ${primary}${extra.length ? `, also: ${extra.join(', ')}` : ''})`,
 );
 const store = new Store(join(config.dataDir, 'airscribe.sqlite'), primary);
+// A held-up server says so in the journal, beside any slow query that held it
+const stopWatchingStalls = watchStalls();
 // People's accounts and invites, beside the settings file's password and tokens
 const accounts = new Accounts(store.db, { rememberDays: config.twoStep?.rememberDays });
 // An admin account counts as a credential, as one in the settings file does
@@ -125,6 +128,7 @@ const server = app.listen(config.port, config.host, () => {
 });
 
 const shutdown = () => {
+  stopWatchingStalls();
   updates.stop();
   cleanup.stop();
   findings.stop();

@@ -256,3 +256,20 @@ test('channels on the map: admins place and remove them, anyone sees them', { sk
     server.close();
   }
 });
+
+test('a slow statement is logged with its SQL; a quick one is not', { skip: !sqlite }, async () => {
+  const { Store } = await import('../src/store.js');
+  const lines = [];
+  const s = new Store(':memory:', null, { slowMs: 0, log: (l) => lines.push(l) });
+  lines.length = 0;
+  s.radios();
+  assert.match(lines.at(-1), /^\[db\] slow, \d+ ms: SELECT/);
+  const quiet = [];
+  const q = new Store(':memory:', null, { log: (l) => quiet.push(l) });
+  q.radios();
+  assert.deepEqual(quiet, []);
+  // The statement works as before through the timing
+  const st = q.db.prepare('SELECT 1 AS one');
+  assert.equal(st.get().one, 1);
+  assert.equal(st.sourceSQL, 'SELECT 1 AS one');
+});
