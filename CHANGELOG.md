@@ -2,6 +2,13 @@
 
 ## master
 ### ✨ Features and improvements
+- _...Add new stuff here..._
+
+### 🐞 Bug fixes
+- _...Add new stuff here..._
+
+## 0.15.0
+### ✨ Features and improvements
 - **A quicker database:** AirScribe opens it in write-ahead mode with a bigger cache, so pages don't wait while a
   transmission is saved, and a save no longer waits for the whole file to reach the disk (docs/database.md).
 - **Quicker starts:** a clean-up that read every transcript each time AirScribe started now runs once. On a big
@@ -12,7 +19,6 @@
   second or more when the server answered nothing is logged too (`[server] stalled …`), so a slowdown names its
   cause (docs/database.md#slow-queries).
 - Admin → Findings: **Backup**, a second server asked when the main one can't be reached, doesn't answer in time or fails (5xx), with the same model and key (a second llm-router, say). After the main one fails, the backup is asked first for two minutes, so each transmission doesn't wait on a server that's down. What was sent shows "from the backup" when it answered
-- _...Add new stuff here..._
 
 ### 🐞 Bug fixes
 - **A Bluetooth dongle plugged back in is used without a restart:** one missing when AirScribe started left every
@@ -20,7 +26,6 @@
 - **Admin → Findings no longer stops AirScribe answering:** counting the findings read every one, prompt and answer
   included. With a big database on spinning disks that took many minutes, while every page got 503s. They're counted
   from an index now.
-- _...Add new stuff here..._
 
 ## 0.14.0
 ### ✨ Features and improvements
